@@ -11,11 +11,18 @@ import {
   updateMediaSessionPlaybackState,
   updateMediaSessionPositionState,
 } from "@/lib/media-session";
+import { preloadYouTubePlayerApi } from "@/lib/player/immediate-playback";
 import { useBackgroundGuard } from "@/lib/player/use-background-guard";
+import { usePlaybackRecovery } from "@/lib/player/use-playback-recovery";
 import { usePlayerStore } from "@/store/player-store";
 
 export function GlobalPlayerProvider({ children }: { children: React.ReactNode }) {
   useBackgroundGuard();
+  usePlaybackRecovery();
+
+  useEffect(() => {
+    preloadYouTubePlayerApi();
+  }, []);
 
   useEffect(() => {
     if (process.env.NODE_ENV === "development") {

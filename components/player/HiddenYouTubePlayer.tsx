@@ -1,10 +1,16 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-
+import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 
 import { recordHistory } from "@/lib/music/api-client";
+import { isYtEventsSuppressed } from "@/lib/player/engine-sync";
+import {
+  engineLoadedVideoId,
+  onPlayerApiReady,
+} from "@/lib/player/immediate-playback";
+import { handleVisibilityChange } from "@/lib/player/background-playback";
 import { nudgeBackgroundPlayback } from "@/lib/player/background-resume";
 import { consumeUserPause } from "@/lib/player/pause-intent";
 import { playerController } from "@/lib/player/player-controller";
@@ -20,6 +26,8 @@ let playerInitPromise: Promise<void> | null = null;
 const suppressYtEventsRef = { current: false };
 let consecutivePlayErrors = 0;
 
+const VIDEO_SLOT_ID = "music-video-slot";
+
 function ensureYouTubePlayer(container: HTMLElement): Promise<void> {
   if (playerInitPromise) return playerInitPromise;
 
@@ -29,13 +37,13 @@ function ensureYouTubePlayer(container: HTMLElement): Promise<void> {
     if (playerController.isReady()) return;
 
     new window.YT.Player(container, {
-      height: "1",
-      width: "1",
+      height: "100%",
+      width: "100%",
       playerVars: {
         autoplay: 0,
         controls: 0,
         disablekb: 1,
-        fs: 0,
+        fs: 1,
         modestbranding: 1,
         rel: 0,
         playsinline: 1,
@@ -52,6 +60,7 @@ function ensureYouTubePlayer(container: HTMLElement): Promise<void> {
           const store = usePlayerStore.getState();
           event.target.setVolume(store.volume);
           if (store.muted) event.target.mute();
+          onPlayerApiReady();
         },
         onError: () => {
           consecutivePlayErrors += 1;
@@ -59,19 +68,23 @@ function ensureYouTubePlayer(container: HTMLElement): Promise<void> {
             toast.message("Skipping unavailable track…");
             usePlayerStore.getState().next();
           } else {
-            toast.error("Several tracks could not play. Try another search or save tracks to your library.");
+            toast.error(
+              "Several tracks could not play. Try another search or save tracks to your library.",
+            );
             usePlayerStore.getState().pause();
           }
         },
         onStateChange: (event: { data: number }) => {
-          if (suppressYtEventsRef.current) return;
+          if (suppressYtEventsRef.current || isYtEventsSuppressed()) return;
 
           const mapped = mapYtStateToPlayerState(event.data);
           usePlayerStore.getState().setPlayerState(mapped);
 
           if (event.data === YT_PLAYER_STATE.ENDED) {
             consecutivePlayErrors = 0;
-            usePlayerStore.getState().next();
+            const { autoplayRelated } = usePlayerStore.getState();
+            if (autoplayRelated) usePlayerStore.getState().next();
+            else usePlayerStore.getState().pause();
             return;
           }
 
@@ -91,7 +104,6 @@ function ensureYouTubePlayer(container: HTMLElement): Promise<void> {
               return;
             }
 
-            // OS suspend — keep playing intent and nudge the iframe.
             suppressYtEventsRef.current = true;
             nudgeBackgroundPlayback();
             window.setTimeout(() => {
@@ -106,8 +118,41 @@ function ensureYouTubePlayer(container: HTMLElement): Promise<void> {
   return playerInitPromise;
 }
 
+function layoutPlayerShell(shell: HTMLDivElement, showVideo: boolean) {
+  if (!showVideo) {
+    shell.style.cssText =
+      "position:fixed;left:-9999px;top:0;width:4px;height:4px;opacity:0;pointer-events:none;z-index:0;overflow:hidden;";
+    return;
+  }
+
+  const slot = document.getElementById(VIDEO_SLOT_ID);
+  if (!slot) {
+    shell.style.cssText =
+      "position:fixed;left:50%;top:5.5rem;width:min(calc(100vw - 2rem), 32rem);height:auto;aspect-ratio:16/9;transform:translateX(-50%);opacity:1;pointer-events:auto;z-index:35;border-radius:1.5rem;overflow:hidden;box-shadow:0 20px 40px rgba(0,0,0,0.45);";
+    return;
+  }
+
+  const r = slot.getBoundingClientRect();
+  shell.style.cssText = [
+    "position:fixed",
+    `left:${r.left}px`,
+    `top:${r.top}px`,
+    `width:${r.width}px`,
+    `height:${r.height}px`,
+    "opacity:1",
+    "pointer-events:auto",
+    "z-index:35",
+    "border-radius:1.5rem",
+    "overflow:hidden",
+    "transition:opacity 0.28s ease, transform 0.28s ease",
+    "box-shadow:0 20px 40px rgba(0,0,0,0.45)",
+  ].join(";");
+}
+
 export function HiddenYouTubePlayer() {
+  const pathname = usePathname();
   const mountRef = useRef<HTMLDivElement>(null);
+  const shellRef = useRef<HTMLDivElement>(null);
   const loadedVideoIdRef = useRef<string | null>(null);
   const lastRecordedRef = useRef<string | null>(null);
   const prevIsPlayingRef = useRef<boolean | null>(null);
@@ -118,8 +163,12 @@ export function HiddenYouTubePlayer() {
   const isReady = usePlayerStore((s) => s.isReady);
   const volume = usePlayerStore((s) => s.volume);
   const muted = usePlayerStore((s) => s.muted);
+  const musicViewMode = usePlayerStore((s) => s.musicViewMode);
 
   const setCurrentTime = usePlayerStore((s) => s.setCurrentTime);
+
+  const onNowPlaying = pathname.startsWith("/music/now-playing");
+  const showVideo = onNowPlaying && musicViewMode === "video";
 
   useEffect(() => {
     const container = mountRef.current;
@@ -133,22 +182,50 @@ export function HiddenYouTubePlayer() {
   }, []);
 
   useEffect(() => {
+    const shell = shellRef.current;
+    if (!shell) return;
+
+    const apply = () => layoutPlayerShell(shell, showVideo);
+
+    apply();
+    const slot = document.getElementById(VIDEO_SLOT_ID);
+    const ro = slot ? new ResizeObserver(apply) : null;
+    if (slot && ro) ro.observe(slot);
+    window.addEventListener("resize", apply);
+    window.addEventListener("scroll", apply, { passive: true });
+
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", apply);
+      window.removeEventListener("scroll", apply);
+    };
+  }, [showVideo, pathname]);
+
+  useEffect(() => {
     if (!isReady || !currentTrack) return;
 
     const videoId = currentTrack.videoId;
-    if (loadedVideoIdRef.current === videoId) return;
+    const { lastKnownTime, isPlaying: shouldPlay } = usePlayerStore.getState();
+
+    if (loadedVideoIdRef.current === videoId || engineLoadedVideoId.current === videoId) {
+      if (shouldPlay && playerController.isReady()) {
+        playerController.play();
+      }
+      loadedVideoIdRef.current = videoId;
+      return;
+    }
 
     loadedVideoIdRef.current = videoId;
+    engineLoadedVideoId.current = videoId;
     lastRecordedRef.current = null;
     prevIsPlayingRef.current = null;
-
-    const { lastKnownTime, isPlaying: shouldPlay } = usePlayerStore.getState();
     const startAt = lastKnownTime > 0 ? lastKnownTime : 0;
 
     suppressYtEventsRef.current = true;
 
     if (shouldPlay) {
       playerController.loadVideo(videoId, startAt);
+      playerController.play();
     } else {
       playerController.cueVideo(videoId, startAt);
       setCurrentTime(startAt);
@@ -156,7 +233,7 @@ export function HiddenYouTubePlayer() {
 
     window.setTimeout(() => {
       suppressYtEventsRef.current = false;
-    }, 300);
+    }, 80);
   }, [currentTrack, isReady, setCurrentTime]);
 
   useEffect(() => {
@@ -175,7 +252,7 @@ export function HiddenYouTubePlayer() {
 
     window.setTimeout(() => {
       suppressYtEventsRef.current = false;
-    }, 150);
+    }, 60);
   }, [currentTrack?.videoId, isPlaying, isReady]);
 
   useEffect(() => {
@@ -204,7 +281,7 @@ export function HiddenYouTubePlayer() {
         store.setCurrentTime(time);
         store.setLastKnownTime(time);
       }
-    }, 500);
+    }, 250);
 
     return () => window.clearInterval(interval);
   }, [isReady]);
@@ -217,12 +294,17 @@ export function HiddenYouTubePlayer() {
     recordHistory({ track: currentTrack }).catch(() => undefined);
   }, [currentTrack, isPlaying]);
 
+  useEffect(() => {
+    function onVis() {
+      handleVisibilityChange();
+    }
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
+
   return (
-    <div
-      className="pointer-events-none fixed bottom-0 left-0 z-0 h-px w-px overflow-hidden opacity-[0.01]"
-      aria-hidden
-    >
-      <div ref={mountRef} className="h-px w-px" />
+    <div ref={shellRef} className="bg-black">
+      <div ref={mountRef} className="h-full w-full [&_iframe]:!h-full [&_iframe]:!w-full" />
     </div>
   );
 }

@@ -181,10 +181,14 @@ export async function getHistory(options?: {
 export async function getRecommendations(options?: {
   limit?: number;
   exclude?: string;
+  seedChannel?: string;
+  seedTitle?: string;
 }): Promise<{ items: RecommendationItem[] }> {
   const params = new URLSearchParams();
   if (options?.limit) params.set("limit", String(options.limit));
   if (options?.exclude) params.set("exclude", options.exclude);
+  if (options?.seedChannel) params.set("seedChannel", options.seedChannel);
+  if (options?.seedTitle) params.set("seedTitle", options.seedTitle);
   const query = params.toString();
   const response = await fetch(`/api/recommendations${query ? `?${query}` : ""}`);
   return parseJson(response);

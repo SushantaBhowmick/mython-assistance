@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { MusicHomeHeader } from "@/components/music/MusicHomeHeader";
 import { MusicHomeDiscoverySkeletons } from "@/components/music/MusicSectionSkeletons";
 import { MusicOnboarding } from "@/components/music/MusicOnboarding";
 import { MusicSection } from "@/components/music/MusicSection";
@@ -57,7 +58,12 @@ export function MusicHomeDiscovery() {
       getHistory({ sort: "most-played", limit: 10 }),
       getFavorites(),
       getPlaylists(),
-      getRecommendations({ limit: 20, exclude: excludeVideoId }),
+      getRecommendations({
+        limit: 20,
+        exclude: excludeVideoId,
+        seedChannel: usePlayerStore.getState().currentTrack?.channelTitle,
+        seedTitle: usePlayerStore.getState().currentTrack?.title,
+      }),
       getDiscoveries(20),
     ]);
 
@@ -115,10 +121,15 @@ export function MusicHomeDiscovery() {
   useEffect(() => {
     if (!hasLoadedRef.current) return;
 
-    getRecommendations({ limit: 20, exclude: currentTrack?.videoId })
+    getRecommendations({
+      limit: 20,
+      exclude: currentTrack?.videoId,
+      seedChannel: currentTrack?.channelTitle,
+      seedTitle: currentTrack?.title,
+    })
       .then((res) => setRecommendations(res.items))
       .catch(() => undefined);
-  }, [currentTrack?.videoId]);
+  }, [currentTrack?.videoId, currentTrack?.channelTitle, currentTrack?.title]);
 
   const hasLocalData =
     recent.length > 0 ||
@@ -140,13 +151,8 @@ export function MusicHomeDiscovery() {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Your music</h1>
-          <p className="text-muted-foreground">
-            Pick up where you left off, replay favorites, and explore recommendations.
-          </p>
-        </div>
+      <MusicHomeHeader />
+      <div className="flex justify-end">
         <Button
           variant="outline"
           size="sm"
@@ -183,6 +189,23 @@ export function MusicHomeDiscovery() {
             queue={homeQueueFor(continueTrack)}
             savedTrackId={"id" in continueTrack ? continueTrack.id : undefined}
           />
+        </MusicSection>
+      )}
+
+      {showContent && recommendations.length > 0 && (
+        <MusicSection
+          title="Quick picks"
+          description="Based on what you're playing now and your library."
+        >
+          <div className="space-y-2">
+            {recommendations.slice(0, 6).map((item) => (
+              <MusicTrackCard
+                key={item.track.videoId}
+                track={item.track}
+                queue={homeQueueFor(item.track)}
+              />
+            ))}
+          </div>
         </MusicSection>
       )}
 

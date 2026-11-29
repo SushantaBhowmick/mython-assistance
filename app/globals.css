@@ -220,3 +220,34 @@ html {
 .player-safe-bottom {
   padding-bottom: calc(env(safe-area-inset-bottom) + 0.75rem);
 }
+
+/* Music section — lime accent (reference UI) */
+.music-theme {
+  --music-accent: oklch(0.9 0.19 115);
+  --music-accent-fg: oklch(0.2 0.02 115);
+}
+
+.music-theme .music-accent-btn {
+  background: var(--music-accent);
+  color: var(--music-accent-fg);
+}
+
+.music-theme .music-accent-btn:hover {
+  filter: brightness(0.95);
+}
+
+.music-theme .music-mini-bar {
+  border-color: color-mix(in oklch, var(--music-accent) 35%, var(--border));
+}
+
+.music-now-playing {
+  background: radial-gradient(ellipse at top, oklch(0.22 0.02 280 / 0.5), transparent 55%);
+}
+
+.music-theme .music-now-playing [data-slot="slider-track"] {
+  background: oklch(0.35 0 0 / 0.6);
+}
+
+.music-theme .music-now-playing [data-slot="slider-range"] {
+  background: var(--music-accent);
+}

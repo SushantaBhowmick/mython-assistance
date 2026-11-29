@@ -31,12 +31,37 @@ function shuffle<T>(items: T[]): T[] {
   return copy;
 }
 
+function titleOverlapScore(a: string, b: string): number {
+  const wordsA = new Set(
+    a
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]/gu, " ")
+      .split(/\s+/)
+      .filter((w) => w.length > 2),
+  );
+  let hits = 0;
+  for (const w of b
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .split(/\s+/)) {
+    if (w.length > 2 && wordsA.has(w)) hits += 1;
+  }
+  return Math.min(hits * 12, 48);
+}
+
 export async function getRecommendations(
   userId: string,
-  options: { limit?: number; excludeVideoId?: string } = {},
+  options: {
+    limit?: number;
+    excludeVideoId?: string;
+    seedChannel?: string;
+    seedTitle?: string;
+  } = {},
 ): Promise<RecommendationsResult> {
   const limit = options.limit ?? 20;
   const excludeVideoId = options.excludeVideoId;
+  const seedChannel = options.seedChannel?.trim().toLowerCase();
+  const seedTitle = options.seedTitle?.trim();
 
   const [statsResult, favoritesResult, savedResult, cachedTracks] = await Promise.all([
     safePrismaRead(
@@ -96,11 +121,36 @@ export async function getRecommendations(
   const scored: Array<{ track: MusicTrack; reason: RecommendationReason; score: number }> =
     [];
 
+  function seedBoost(track: MusicTrack): { extra: number; reason?: RecommendationReason } {
+    let extra = 0;
+    let reason: RecommendationReason | undefined;
+    if (seedChannel && track.channelTitle.toLowerCase().includes(seedChannel)) {
+      extra += 55;
+      reason = "Because you played this artist";
+    } else if (seedChannel && seedChannel.includes(track.channelTitle.toLowerCase())) {
+      extra += 40;
+      reason = "Because you played this artist";
+    }
+    if (seedTitle) {
+      const overlap = titleOverlapScore(seedTitle, track.title);
+      if (overlap >= 24) {
+        extra += overlap;
+        reason = reason ?? "You may like this";
+      }
+    }
+    return { extra, reason };
+  }
+
   function add(track: MusicTrack, reason: RecommendationReason, score: number) {
     if (excludeVideoId && track.videoId === excludeVideoId) return;
     if (seen.has(track.videoId)) return;
     seen.add(track.videoId);
-    scored.push({ track, reason, score });
+    const boost = seedBoost(track);
+    scored.push({
+      track,
+      reason: boost.reason ?? reason,
+      score: score + boost.extra,
+    });
   }
 
   for (const stat of stats) {

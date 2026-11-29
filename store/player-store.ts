@@ -1,6 +1,11 @@
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 
+import { onUserSelectTrack } from "@/lib/player/immediate-playback";
+import {
+  afterViewModeShellLayout,
+  syncPlaybackClock,
+} from "@/lib/player/view-mode-sync";
 import { clearUserPause, markUserPause } from "@/lib/player/pause-intent";
 import { playerController } from "@/lib/player/player-controller";
 import { dedupeTracks } from "@/lib/music/playback-queue";
@@ -31,6 +36,8 @@ interface PlayerStoreState {
   playerState: PlayerStateName;
   lastKnownTime: number;
   hasHydrated: boolean;
+  musicViewMode: "song" | "video";
+  autoplayRelated: boolean;
 }
 
 interface PlayerStoreActions {
@@ -57,6 +64,9 @@ interface PlayerStoreActions {
   setQueue: (queue: MusicTrack[]) => void;
   clearPlayer: () => void;
   setHasHydrated: (hasHydrated: boolean) => void;
+  setMusicViewMode: (mode: "song" | "video") => void;
+  switchMusicViewMode: (mode: "song" | "video") => void;
+  setAutoplayRelated: (on: boolean) => void;
 }
 
 export type PlayerStore = PlayerStoreState & PlayerStoreActions;
@@ -92,6 +102,8 @@ const initialState: PlayerStoreState = {
   playerState: "unstarted",
   lastKnownTime: 0,
   hasHydrated: false,
+  musicViewMode: "song",
+  autoplayRelated: true,
 };
 
 function clampTime(seconds: number, duration: number) {
@@ -185,11 +197,15 @@ export const usePlayerStore = create<PlayerStore>()(
           duration: 0,
           playerState: "buffering",
         });
+        onUserSelectTrack(track, startAt);
       },
 
       selectTrack: (track, queue) => {
         const { currentTrack } = get();
         if (currentTrack?.videoId === track.videoId) {
+          if (playerController.isReady()) {
+            playerController.play();
+          }
           get().resume();
           return;
         }
@@ -214,6 +230,7 @@ export const usePlayerStore = create<PlayerStore>()(
           duration: 0,
           playerState: "buffering",
         });
+        onUserSelectTrack(shuffled[0], 0);
       },
 
       toggleShuffle: () => {
@@ -375,6 +392,19 @@ export const usePlayerStore = create<PlayerStore>()(
       },
 
       setHasHydrated: (hasHydrated) => set({ hasHydrated }),
+
+      setMusicViewMode: (musicViewMode) => set({ musicViewMode }),
+
+      switchMusicViewMode: (musicViewMode) => {
+        if (get().musicViewMode === musicViewMode) return;
+        syncPlaybackClock();
+        set({ musicViewMode });
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => afterViewModeShellLayout());
+        });
+      },
+
+      setAutoplayRelated: (autoplayRelated) => set({ autoplayRelated }),
     }),
     {
       name: "mython-player",
@@ -388,6 +418,8 @@ export const usePlayerStore = create<PlayerStore>()(
         volume: state.volume,
         muted: state.muted,
         lastKnownTime: state.lastKnownTime,
+        musicViewMode: state.musicViewMode,
+        autoplayRelated: state.autoplayRelated,
       }),
       onRehydrateStorage: () => (state) => {
         state?.setHasHydrated(true);

@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect } from "react";
+
 import {
   Clock3,
   Heart,
@@ -17,6 +19,7 @@ import {
 } from "@/components/shell/MobileNavMenu";
 import { PlatformBackdrop } from "@/components/shell/PlatformBackdrop";
 import { cn } from "@/lib/utils";
+import { preloadYouTubePlayerApi } from "@/lib/player/immediate-playback";
 import { usePlayerStore } from "@/store/player-store";
 
 const desktopNavItems = [
@@ -65,6 +68,10 @@ export function MusicLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const currentTrack = usePlayerStore((s) => s.currentTrack);
 
+  useEffect(() => {
+    preloadYouTubePlayerApi();
+  }, []);
+
   function isActive(href: string) {
     if (href === "/music") {
       return pathname === "/music";
@@ -75,7 +82,7 @@ export function MusicLayout({ children }: { children: React.ReactNode }) {
   return (
     <div
       className={cn(
-        "min-h-screen bg-background md:pb-36",
+        "music-theme min-h-screen bg-background md:pb-36",
         currentTrack
           ? "pb-[calc(var(--mobile-footer)+4.5rem+env(safe-area-inset-bottom))] md:pb-36"
           : "pb-[calc(var(--mobile-footer)+env(safe-area-inset-bottom))] md:pb-36",
