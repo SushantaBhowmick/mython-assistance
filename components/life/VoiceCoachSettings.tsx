@@ -6,8 +6,14 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import type { CoachMicMode, CoachSpeechVoiceStyle } from "@/lib/life/coach-voice-types";
-import { preloadSpeechVoices } from "@/lib/life/voice-client";
+import {
+  COACH_SPEECH_VOICE_STYLES,
+  COACH_VOICE_STYLE_LABELS,
+  normalizeCoachSpeechVoiceStyle,
+  type CoachMicMode,
+  type CoachSpeechVoiceStyle,
+} from "@/lib/life/coach-voice-types";
+import { preloadSpeechVoices, speakCoachReply } from "@/lib/life/voice-client";
 
 export type VoicePrefs = {
   coachAutoSpeak: boolean;
@@ -64,7 +70,7 @@ export function VoiceCoachSettings({
           coachSpeechLang: p.coachSpeechLang ?? "en-IN",
           coachSpeechRate: p.coachSpeechRate ?? 1,
           coachMicMode: (p.coachMicMode as CoachMicMode) ?? "auto_send",
-          coachSpeechVoiceStyle: (p.coachSpeechVoiceStyle as CoachSpeechVoiceStyle) ?? "default",
+          coachSpeechVoiceStyle: normalizeCoachSpeechVoiceStyle(p.coachSpeechVoiceStyle),
         };
         setPrefs(next);
         onChange?.(next);
@@ -139,9 +145,32 @@ export function VoiceCoachSettings({
             update("coachSpeechVoiceStyle", e.target.value as CoachSpeechVoiceStyle)
           }
         >
-          <option value="default">System default</option>
-          <option value="female">Professional female (when available)</option>
+          {COACH_SPEECH_VOICE_STYLES.map((id) => (
+            <option key={id} value={id}>
+              {COACH_VOICE_STYLE_LABELS[id]}
+            </option>
+          ))}
         </select>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Uses voices built into your browser/OS — exact names vary by device.
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="mt-2"
+          disabled={loading}
+          onClick={() =>
+            speakCoachReply("Hello. I'm your study coach. Let's practice together.", {
+              autoSpeak: true,
+              lang: prefs.coachSpeechLang,
+              rate: prefs.coachSpeechRate,
+              voiceStyle: prefs.coachSpeechVoiceStyle,
+            })
+          }
+        >
+          Preview reply voice
+        </Button>
       </div>
       <div>
         <Label htmlFor="coach-lang">Speech language</Label>
