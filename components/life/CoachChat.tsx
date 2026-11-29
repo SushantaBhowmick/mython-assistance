@@ -37,6 +37,7 @@ export function CoachChat() {
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState<CoachMode>("plan");
   const [voicePrefs, setVoicePrefs] = useState<VoicePrefs | null>(null);
+  const [micListening, setMicListening] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => () => stopCoachSpeech(), []);
@@ -207,15 +208,30 @@ export function CoachChat() {
           <div ref={bottomRef} />
         </div>
         <form
-          className="flex gap-2 border-t p-3"
+          className="flex flex-col gap-2 border-t p-3"
           onSubmit={(e) => {
             e.preventDefault();
             void send(undefined, "text");
           }}
         >
+          {micListening && (
+            <p
+              className="flex items-center gap-2 text-xs font-medium text-red-600 dark:text-red-400"
+              role="status"
+              aria-live="polite"
+            >
+              <span className="relative flex size-2">
+                <span className="life-mic-ring absolute inline-flex size-2 rounded-full bg-red-500 opacity-80" />
+                <span className="relative inline-flex size-2 rounded-full bg-red-600" />
+              </span>
+              Microphone on — speak now. It turns off automatically when you finish.
+            </p>
+          )}
+          <div className="flex gap-2">
           {voicePrefs?.coachVoiceInput !== false && (
             <VoiceCoachButton
               disabled={loading}
+              onListeningChange={setMicListening}
               onTranscript={(t) => {
                 if (mode === "plan") setMode("conversation");
                 void send(t, "voice");
@@ -235,6 +251,7 @@ export function CoachChat() {
           <Button type="submit" disabled={loading}>
             Send
           </Button>
+          </div>
         </form>
       </div>
     </div>

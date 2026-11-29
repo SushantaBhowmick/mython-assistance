@@ -106,8 +106,10 @@ export async function startBackgroundAudioBridge(): Promise<boolean> {
   }
 }
 
-export function stopBackgroundAudioBridge() {
-  if (!bridgeActive && !bridgeAudio) return;
+export function stopBackgroundAudioBridge(options?: { resumeIframe?: boolean }) {
+  const resumeIframe = options?.resumeIframe ?? true;
+
+  if (!bridgeActive) return;
 
   const audio = bridgeAudio;
   const handoffTime =
@@ -125,7 +127,6 @@ export function stopBackgroundAudioBridge() {
   }
   bridgeVideoId = null;
 
-  const { isPlaying } = usePlayerStore.getState();
   if (!playerController.isReady()) {
     usePlayerStore.setState({ currentTime: handoffTime, lastKnownTime: handoffTime });
     return;
@@ -135,7 +136,7 @@ export function stopBackgroundAudioBridge() {
   playerController.seekTo(handoffTime);
   usePlayerStore.setState({ currentTime: handoffTime, lastKnownTime: handoffTime });
 
-  if (isPlaying) {
+  if (resumeIframe && usePlayerStore.getState().isPlaying) {
     requestAnimationFrame(() => playerController.play());
   }
 }

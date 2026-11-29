@@ -32,11 +32,16 @@ export function useBackgroundGuard() {
           usePlayerStore.getState();
         if (!isPlaying || !currentTrack) return;
 
-        if (!isBackgroundAudioBridgeActive()) {
+        if (
+          document.visibilityState === "hidden" &&
+          !isBackgroundAudioBridgeActive()
+        ) {
           nudgeBackgroundPlayback();
         }
 
-        persistMediaSessionSnapshot(currentTrack, true, duration, currentTime);
+        if (isPlaying) {
+          persistMediaSessionSnapshot(currentTrack, true, duration, currentTime);
+        }
       }, intervalMs);
     }
 

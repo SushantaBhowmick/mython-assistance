@@ -1,6 +1,7 @@
 import { persistMediaSessionSnapshot } from "@/lib/media-session";
 import { isBackgroundAudioBridgeActive } from "@/lib/player/background-audio-bridge";
 import { setSuppressYtEvents } from "@/lib/player/engine-sync";
+import { isUserPauseGuarded } from "@/lib/player/pause-intent";
 import { playerController } from "@/lib/player/player-controller";
 import { YT_PLAYER_STATE } from "@/lib/player/youtube-types";
 import { usePlayerStore } from "@/store/player-store";
@@ -41,16 +42,21 @@ export function forceBackgroundResume() {
 
 export function nudgeBackgroundPlayback() {
   if (isBackgroundAudioBridgeActive()) return;
+  if (isUserPauseGuarded()) return;
   if (!playerController.isReady()) return;
+
+  const { isPlaying } = usePlayerStore.getState();
+  if (!isPlaying) return;
+
+  const hidden =
+    typeof document !== "undefined" && document.visibilityState === "hidden";
+  if (!hidden) return;
 
   const ytState = playerController.getPlayerState();
   if (ytState === YT_PLAYER_STATE.PLAYING || ytState === YT_PLAYER_STATE.BUFFERING) {
     stalledTicks = 0;
     return;
   }
-
-  const hidden =
-    typeof document !== "undefined" && document.visibilityState === "hidden";
 
   stalledTicks += 1;
 

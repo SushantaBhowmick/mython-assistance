@@ -12,7 +12,8 @@ import {
 } from "@/lib/player/immediate-playback";
 import { isBackgroundAudioBridgeActive } from "@/lib/player/background-audio-bridge";
 import { nudgeBackgroundPlayback } from "@/lib/player/background-resume";
-import { consumeUserPause } from "@/lib/player/pause-intent";
+import { consumeUserPause, isUserPauseGuarded } from "@/lib/player/pause-intent";
+import { applyProgressTick } from "@/lib/player/playback-clock";
 import { playerController } from "@/lib/player/player-controller";
 import {
   loadYouTubeIframeApi,
@@ -94,11 +95,11 @@ function ensureYouTubePlayer(container: HTMLElement): Promise<void> {
 
           const store = usePlayerStore.getState();
 
-          if (event.data === YT_PLAYER_STATE.PLAYING && !store.isPlaying) {
-            usePlayerStore.setState({ isPlaying: true });
-          }
-
           if (event.data === YT_PLAYER_STATE.PAUSED && store.isPlaying) {
+            if (isUserPauseGuarded()) {
+              usePlayerStore.setState({ isPlaying: false, playerState: "paused" });
+              return;
+            }
             if (consumeUserPause()) {
               usePlayerStore.setState({ isPlaying: false });
               return;
@@ -278,10 +279,7 @@ export function HiddenYouTubePlayer() {
       const store = usePlayerStore.getState();
 
       if (duration > 0) store.setDuration(duration);
-      if (Number.isFinite(time) && time >= 0) {
-        store.setCurrentTime(time);
-        store.setLastKnownTime(time);
-      }
+      applyProgressTick(time);
     }, 250);
 
     return () => window.clearInterval(interval);

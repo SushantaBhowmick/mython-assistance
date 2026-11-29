@@ -8,6 +8,7 @@ import {
 } from "@/lib/media-session";
 import { startAudioKeepalive, stopAudioKeepalive } from "@/lib/player/audio-keepalive";
 import { isBackgroundAudioBridgeActive } from "@/lib/player/background-audio-bridge";
+import { isUserPauseGuarded } from "@/lib/player/pause-intent";
 import { setSuppressYtEvents } from "@/lib/player/engine-sync";
 import { acquirePlaybackLock, releasePlaybackLock } from "@/lib/player/playback-lock";
 import { playerController } from "@/lib/player/player-controller";
@@ -98,8 +99,12 @@ function nudgeEngine() {
     return;
   }
 
+  if (isUserPauseGuarded()) return;
+
   const { isPlaying, isReady } = usePlayerStore.getState();
   if (!isPlaying || !isReady || !playerController.isReady()) return;
+
+  if (!isDocumentHidden()) return;
 
   const ytState = playerController.getPlayerState();
   if (ytState === YT_PLAYER_STATE.PLAYING || ytState === YT_PLAYER_STATE.BUFFERING) {

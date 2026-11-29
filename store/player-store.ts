@@ -5,6 +5,7 @@ import {
   startBackgroundAudioBridge,
   stopBackgroundAudioBridge,
 } from "@/lib/player/background-audio-bridge";
+import { syncPlaybackTimeFromEngine } from "@/lib/player/playback-clock";
 import { setSuppressYtEvents } from "@/lib/player/engine-sync";
 import { onUserSelectTrack } from "@/lib/player/immediate-playback";
 import {
@@ -285,17 +286,20 @@ export const usePlayerStore = create<PlayerStore>()(
 
       pause: () => {
         markUserPause();
-        stopBackgroundAudioBridge();
+        syncPlaybackTimeFromEngine();
+        set({ isPlaying: false, playerState: "paused" });
+        stopBackgroundAudioBridge({ resumeIframe: false });
         if (playerController.isReady()) {
-          setSuppressYtEvents(220);
+          setSuppressYtEvents(800);
           playerController.pause();
         }
-        set({ isPlaying: false, playerState: "paused" });
+        syncPlaybackTimeFromEngine();
       },
 
       resume: () => {
         if (!get().currentTrack) return;
         clearUserPause();
+        syncPlaybackTimeFromEngine();
         set({ isPlaying: true, playerState: "playing" });
 
         const hidden =

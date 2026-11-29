@@ -15,6 +15,7 @@ import { nudgeBackgroundPlayback } from "@/lib/player/background-resume";
 import { setSuppressYtEvents } from "@/lib/player/engine-sync";
 import { playerController } from "@/lib/player/player-controller";
 import { YT_PLAYER_STATE } from "@/lib/player/youtube-types";
+import { isUserPauseGuarded } from "@/lib/player/pause-intent";
 import { usePlayerStore } from "@/store/player-store";
 
 let lastVisibleNudge = 0;
@@ -47,7 +48,7 @@ export function onDocumentVisibilityChange() {
     return;
   }
 
-  if (!isPlaying) return;
+  if (!isPlaying || isUserPauseGuarded()) return;
 
   const now = Date.now();
   if (now - lastVisibleNudge < 400) return;
