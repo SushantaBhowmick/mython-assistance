@@ -15,11 +15,13 @@ import {
   Wallet,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { ContinueMusicWidget } from "@/components/dashboard/ContinueMusicWidget";
 import { DashboardLifePanel } from "@/components/life/DashboardLifePanel";
+import { DashboardEnvironmentChips } from "@/components/dashboard/DashboardEnvironmentChips";
 import { DashboardFocus } from "@/components/dashboard/DashboardFocus";
+import { formatDashboardDate, greetingForLocalHour } from "@/lib/dashboard/greeting";
 import { CommandPaletteTrigger } from "@/components/shell/CommandPaletteTrigger";
 import { ServiceCard } from "@/components/shell/ServiceCard";
 import { Button } from "@/components/ui/button";
@@ -96,6 +98,20 @@ export function DashboardHome() {
     reload();
   }, []);
 
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const greeting = useMemo(() => greetingForLocalHour(now.getHours()), [now]);
+  const dateLine = useMemo(() => formatDashboardDate(now), [now]);
+  const lifeContext = summary?.life?.context;
+  const envConfigured = !summary?.life
+    ? undefined
+    : Boolean(lifeContext?.weather) || Boolean(lifeContext?.aqi);
+
   const serviceIds = PERSONAL_SERVICES.filter((s) => s.id !== "dashboard").map(
     (s) => s.id,
   );
@@ -119,9 +135,10 @@ export function DashboardHome() {
             {loading ? (
               <Skeleton className="h-9 w-48" />
             ) : (
-              <h1 className="text-3xl font-semibold tracking-tight">
-                {summary?.greeting ?? "Hello"}
-              </h1>
+              <>
+                <h1 className="text-3xl font-semibold tracking-tight">{greeting}</h1>
+                <p className="mt-0.5 text-sm text-muted-foreground">{dateLine}</p>
+              </>
             )}
             {!loading && summary && (
               <DashboardFocus
@@ -130,7 +147,24 @@ export function DashboardHome() {
               />
             )}
           </div>
-          <CommandPaletteTrigger />
+          <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:items-end">
+            {loading ? (
+              <Skeleton className="h-8 w-40 rounded-full" />
+            ) : (
+              <DashboardEnvironmentChips
+                weather={
+                  lifeContext?.weather as
+                    | { temperatureC?: number; weatherCode?: number; precipitation?: number }
+                    | undefined
+                }
+                aqi={lifeContext?.aqi as { usAqi?: number; pm25?: number } | undefined}
+                configured={envConfigured}
+              />
+            )}
+            <div className="flex justify-end">
+              <CommandPaletteTrigger />
+            </div>
+          </div>
         </div>
 
         {!loading && (

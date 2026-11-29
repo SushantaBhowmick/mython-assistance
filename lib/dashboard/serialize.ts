@@ -1,6 +1,7 @@
 import { endOfDay, startOfDay, addDays } from "date-fns";
 import { ReminderStatus, TaskStatus } from "@prisma/client";
 
+import { greetingForLocalHour } from "@/lib/dashboard/greeting";
 import type { DashboardSummary } from "@/modules/dashboard/types";
 import { serializeNoteSummary } from "@/lib/notes/serialize";
 import { isNotesUnlocked } from "@/lib/notes/vault";
@@ -15,12 +16,6 @@ import { prisma } from "@/lib/prisma/client";
 import { CourseStatus, ApplicationStatus } from "@prisma/client";
 
 export type { DashboardSummary };
-
-function greetingForHour(hour: number) {
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
-  return "Good evening";
-}
 
 export async function loadDashboardSummary(userId: string): Promise<DashboardSummary> {
   const now = new Date();
@@ -221,7 +216,7 @@ export async function loadDashboardSummary(userId: string): Promise<DashboardSum
     : null;
 
   return {
-    greeting: greetingForHour(now.getHours()),
+    greeting: greetingForLocalHour(now.getHours()),
     focus: profile?.dashboardFocus ?? null,
     counts: {
       tasksToday: tasksTodayCount,

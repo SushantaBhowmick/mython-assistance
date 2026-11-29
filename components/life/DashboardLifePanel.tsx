@@ -180,12 +180,6 @@ export function DashboardLifePanel({
         </div>
       )}
 
-      {Boolean(context?.weather) && (
-        <p className="text-sm text-muted-foreground">
-          Weather: {String((context?.weather as { temperatureC?: number }).temperatureC ?? "—")}°C
-        </p>
-      )}
-
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" size="sm" asChild>
           <Link href="/life/coach">Coach — what to study now?</Link>
