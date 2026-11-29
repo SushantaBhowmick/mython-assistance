@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from "react";
 
+import { toast } from "sonner";
+
 import { recordHistory } from "@/lib/music/api-client";
 import { nudgeBackgroundPlayback } from "@/lib/player/background-resume";
 import { consumeUserPause } from "@/lib/player/pause-intent";
@@ -16,6 +18,7 @@ import { usePlayerStore } from "@/store/player-store";
 
 let playerInitPromise: Promise<void> | null = null;
 const suppressYtEventsRef = { current: false };
+let consecutivePlayErrors = 0;
 
 function ensureYouTubePlayer(container: HTMLElement): Promise<void> {
   if (playerInitPromise) return playerInitPromise;
@@ -36,6 +39,10 @@ function ensureYouTubePlayer(container: HTMLElement): Promise<void> {
         modestbranding: 1,
         rel: 0,
         playsinline: 1,
+        enablejsapi: 1,
+        ...(typeof window !== "undefined"
+          ? { origin: window.location.origin }
+          : {}),
       },
       events: {
         onReady: (event: { target: YTPlayer }) => {
@@ -46,6 +53,16 @@ function ensureYouTubePlayer(container: HTMLElement): Promise<void> {
           event.target.setVolume(store.volume);
           if (store.muted) event.target.mute();
         },
+        onError: () => {
+          consecutivePlayErrors += 1;
+          if (consecutivePlayErrors <= 5) {
+            toast.message("Skipping unavailable track…");
+            usePlayerStore.getState().next();
+          } else {
+            toast.error("Several tracks could not play. Try another search or save tracks to your library.");
+            usePlayerStore.getState().pause();
+          }
+        },
         onStateChange: (event: { data: number }) => {
           if (suppressYtEventsRef.current) return;
 
@@ -53,8 +70,13 @@ function ensureYouTubePlayer(container: HTMLElement): Promise<void> {
           usePlayerStore.getState().setPlayerState(mapped);
 
           if (event.data === YT_PLAYER_STATE.ENDED) {
+            consecutivePlayErrors = 0;
             usePlayerStore.getState().next();
             return;
+          }
+
+          if (event.data === YT_PLAYER_STATE.PLAYING) {
+            consecutivePlayErrors = 0;
           }
 
           const store = usePlayerStore.getState();

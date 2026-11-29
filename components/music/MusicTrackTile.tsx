@@ -4,6 +4,7 @@ import { Pause, Play } from "lucide-react";
 
 import { TrackThumbnail } from "@/components/music/TrackThumbnail";
 import { Badge } from "@/components/ui/badge";
+import { buildSmartPlaybackQueue } from "@/lib/music/playback-queue";
 import { usePlayerStore } from "@/store/player-store";
 import type { MusicTrack } from "@/types/music";
 import { cn } from "@/lib/utils";
@@ -28,7 +29,8 @@ export function MusicTrackTile({
   const playing = isCurrent && isPlaying;
 
   function handlePlay() {
-    selectTrack(track, queue ?? [track]);
+    const candidates = queue ?? [track];
+    selectTrack(track, buildSmartPlaybackQueue(track, candidates, { diversify: true }));
   }
 
   return (

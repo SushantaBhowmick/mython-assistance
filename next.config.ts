@@ -10,6 +10,7 @@ const withSerwist = withSerwistInit({
 
 const nextConfig: NextConfig = {
   outputFileTracingRoot: path.join(process.cwd()),
+  serverExternalPackages: ["pdf-parse"],
   images: {
     remotePatterns: [
       {

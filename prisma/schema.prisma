@@ -183,6 +183,75 @@ enum TaskStatus {
   IN_PROGRESS
   DONE
   CANCELLED
+  SKIPPED
+}
+
+enum TaskSource {
+  MANUAL
+  PLAN
+  AI
+  ROUTINE
+  CALENDAR
+}
+
+enum GoalStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  COMPLETED
+  ARCHIVED
+}
+
+enum GoalPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum MeasurementType {
+  NUMBER
+  PERCENTAGE
+  CHECKLIST
+  MILESTONE
+  QUALITATIVE
+}
+
+enum MilestoneStatus {
+  PENDING
+  IN_PROGRESS
+  DONE
+  SKIPPED
+}
+
+enum ScheduleMode {
+  ACTUAL
+  TARGET
+}
+
+enum RoutineFrequency {
+  DAILY
+  WEEKDAYS
+  WEEKLY
+  CUSTOM
+}
+
+enum PlanDocumentStatus {
+  DRAFT
+  PARSED
+  APPLIED
+  ARCHIVED
+}
+
+enum PlanDocumentKind {
+  ROUTINE
+  STUDY
+  COMBINED
+}
+
+enum CoachMessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
 }
 
 enum TaskPriority {
@@ -233,21 +302,38 @@ model Bookmark {
 model Task {
   id                      String       @id @default(cuid())
   userId                  String       @map("user_id")
+  workspaceId             String?      @map("workspace_id")
   title                   String
   description             String?      @db.Text
   status                  TaskStatus   @default(TODO)
   priority                TaskPriority @default(MEDIUM)
   dueAt                   DateTime?    @map("due_at")
   completedAt             DateTime?    @map("completed_at")
+  skippedAt               DateTime?    @map("skipped_at")
+  skipReason              String?      @map("skip_reason") @db.Text
   projectTag              String?      @map("project_tag")
+  estimatedMinutes        Int?         @map("estimated_minutes")
+  actualMinutes           Int?         @map("actual_minutes")
+  lifeAreaId              String?      @map("life_area_id")
+  goalId                  String?      @map("goal_id")
+  milestoneId             String?      @map("milestone_id")
+  source                  TaskSource   @default(MANUAL)
   googleCalendarEventId   String?      @map("google_calendar_event_id")
   googleCalendarSyncedAt  DateTime?    @map("google_calendar_synced_at")
   createdAt               DateTime     @default(now()) @map("created_at")
   updatedAt               DateTime     @updatedAt @map("updated_at")
   reminders               Reminder[]
+  timeEntries             TaskTimeEntry[]
+  workspace               Workspace?   @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  lifeArea                LifeArea?    @relation(fields: [lifeAreaId], references: [id], onDelete: SetNull)
+  goal                    Goal?        @relation(fields: [goalId], references: [id], onDelete: SetNull)
+  milestone               Milestone?   @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
 
   @@index([userId, status])
   @@index([userId, dueAt])
+  @@index([workspaceId])
+  @@index([goalId])
+  @@index([milestoneId])
   @@map("tasks")
 }
 
@@ -416,4 +502,381 @@ model NotificationToken {
 
   @@index([userId])
   @@map("notification_tokens")
+}
+
+model Workspace {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  name      String
+  timezone  String   @default("Asia/Kolkata")
+  isDefault Boolean  @default(false) @map("is_default")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  scheduleProfiles UserScheduleProfile[]
+  dayExceptions  DayException[]
+  lifeAreas      LifeArea[]
+  goals          Goal[]
+  routines       Routine[]
+  tasks          Task[]
+  planDocuments  PlanDocument[]
+  coachSessions  CoachSession[]
+  dailyReviews   DailyReview[]
+  weeklyReviews  WeeklyReview[]
+  problemAttempts ProblemAttempt[]
+
+  @@unique([userId, name])
+  @@index([userId, isDefault])
+  @@map("workspaces")
+}
+
+model UserScheduleProfile {
+  id          String       @id @default(cuid())
+  userId      String       @map("user_id")
+  workspaceId String       @map("workspace_id")
+  mode        ScheduleMode @default(TARGET)
+  label       String       @default("default")
+  timezone    String       @default("Asia/Kolkata")
+  workdays    Int[]        @default([1, 2, 3, 4, 5])
+  blocks      Json         @default("[]")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, mode, label])
+  @@index([userId])
+  @@map("user_schedule_profiles")
+}
+
+model DayException {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  workspaceId String   @map("workspace_id")
+  date        DateTime @db.Date
+  reason      String
+  blocks      Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, date])
+  @@index([userId, date])
+  @@map("day_exceptions")
+}
+
+model LifeArea {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  workspaceId String   @map("workspace_id")
+  name        String
+  color       String?
+  position    Int      @default(0)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  goals     Goal[]
+  tasks     Task[]
+
+  @@unique([workspaceId, name])
+  @@index([userId])
+  @@map("life_areas")
+}
+
+model Goal {
+  id              String            @id @default(cuid())
+  userId          String            @map("user_id")
+  workspaceId     String            @map("workspace_id")
+  lifeAreaId      String?           @map("life_area_id")
+  title           String
+  description     String?           @db.Text
+  whyItMatters    String?           @map("why_it_matters") @db.Text
+  status          GoalStatus        @default(DRAFT)
+  priority        GoalPriority      @default(MEDIUM)
+  measurementType MeasurementType   @default(MILESTONE) @map("measurement_type")
+  targetValue     Float?            @map("target_value")
+  currentValue    Float?            @map("current_value")
+  unit            String?
+  startDate       DateTime?         @map("start_date")
+  targetDate      DateTime?         @map("target_date")
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
+
+  workspace  Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  lifeArea   LifeArea?  @relation(fields: [lifeAreaId], references: [id], onDelete: SetNull)
+  milestones Milestone[]
+  tasks      Task[]
+
+  @@index([userId, status])
+  @@index([workspaceId])
+  @@map("goals")
+}
+
+model Milestone {
+  id          String          @id @default(cuid())
+  userId      String          @map("user_id")
+  goalId      String          @map("goal_id")
+  title       String
+  description String?         @db.Text
+  status      MilestoneStatus @default(PENDING)
+  dueAt       DateTime?       @map("due_at")
+  position    Int             @default(0)
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+
+  goal  Goal   @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  tasks Task[]
+
+  @@index([userId])
+  @@index([goalId, status])
+  @@map("milestones")
+}
+
+model Routine {
+  id               String           @id @default(cuid())
+  userId             String           @map("user_id")
+  workspaceId        String           @map("workspace_id")
+  title              String
+  description        String?          @db.Text
+  frequency          RoutineFrequency @default(DAILY)
+  weekdays           Int[]            @default([])
+  weeklyTargetCount  Int?             @map("weekly_target_count")
+  targetMinutes      Int?             @map("target_minutes")
+  active             Boolean          @default(true)
+  createdAt          DateTime         @default(now()) @map("created_at")
+  updatedAt          DateTime         @updatedAt @map("updated_at")
+
+  workspace Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  logs      RoutineLog[]
+
+  @@index([userId, active])
+  @@index([workspaceId])
+  @@map("routines")
+}
+
+model RoutineLog {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  routineId String   @map("routine_id")
+  date      DateTime @db.Date
+  completed Boolean  @default(true)
+  minutes   Int?
+  note      String?  @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+
+  routine Routine @relation(fields: [routineId], references: [id], onDelete: Cascade)
+
+  @@unique([routineId, date])
+  @@index([userId, date])
+  @@map("routine_logs")
+}
+
+model TaskTimeEntry {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  taskId    String    @map("task_id")
+  minutes   Int
+  startedAt DateTime? @map("started_at")
+  endedAt   DateTime? @map("ended_at")
+  note      String?   @db.Text
+  manual    Boolean   @default(false)
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([taskId])
+  @@map("task_time_entries")
+}
+
+model ProblemAttempt {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  workspaceId String   @map("workspace_id")
+  title       String
+  platform    String?
+  topic       String?
+  difficulty  String?
+  result      String?
+  notes       String?  @db.Text
+  revisionAt  DateTime? @map("revision_at")
+  attemptedAt DateTime @default(now()) @map("attempted_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([userId, attemptedAt])
+  @@index([workspaceId])
+  @@map("problem_attempts")
+}
+
+model PlanDocument {
+  id          String             @id @default(cuid())
+  userId      String             @map("user_id")
+  workspaceId String             @map("workspace_id")
+  kind        PlanDocumentKind   @default(COMBINED)
+  title       String
+  status      PlanDocumentStatus @default(DRAFT)
+  createdAt   DateTime           @default(now()) @map("created_at")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
+
+  workspace Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  versions  PlanDocumentVersion[]
+
+  @@index([userId])
+  @@index([workspaceId, kind])
+  @@map("plan_documents")
+}
+
+model PlanDocumentVersion {
+  id             String   @id @default(cuid())
+  userId         String   @map("user_id")
+  planDocumentId String   @map("plan_document_id")
+  version        Int
+  sourceType     String   @map("source_type")
+  rawText        String   @db.Text
+  parsedPreview  Json?    @map("parsed_preview")
+  storagePath    String?  @map("storage_path")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  planDocument PlanDocument @relation(fields: [planDocumentId], references: [id], onDelete: Cascade)
+
+  @@unique([planDocumentId, version])
+  @@index([userId])
+  @@map("plan_document_versions")
+}
+
+model DailyReview {
+  id              String   @id @default(cuid())
+  userId          String   @map("user_id")
+  workspaceId     String   @map("workspace_id")
+  date            DateTime @db.Date
+  plannedMinutes  Int?     @map("planned_minutes")
+  actualMinutes   Int?     @map("actual_minutes")
+  winNote         String?  @map("win_note") @db.Text
+  missReason      String?  @map("miss_reason") @db.Text
+  moodRating      Int?     @map("mood_rating")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, date])
+  @@index([userId])
+  @@map("daily_reviews")
+}
+
+model WeeklyReview {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  workspaceId String   @map("workspace_id")
+  weekStart   DateTime @map("week_start") @db.Date
+  summary     String   @db.Text
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, weekStart])
+  @@index([userId])
+  @@map("weekly_reviews")
+}
+
+model UserLifePreferences {
+  id                     String   @id @default(cuid())
+  userId                 String   @unique @map("user_id")
+  activeWorkspaceId      String?  @map("active_workspace_id")
+  timezone               String   @default("Asia/Kolkata")
+  dashboardLayout        Json?    @map("dashboard_layout")
+  aiFinanceEnabled       Boolean  @default(false) @map("ai_finance_enabled")
+  aiNotesEnabled         Boolean  @default(true) @map("ai_notes_enabled")
+  locationEnabled        Boolean  @default(false) @map("location_enabled")
+  manualCity             String?  @map("manual_city")
+  newsTopics             String[] @default(["technology", "markets", "cricket"])
+  weatherEnabled         Boolean  @default(false) @map("weather_enabled")
+  aqiEnabled             Boolean  @default(false) @map("aqi_enabled")
+  coachAutoSpeak         Boolean  @default(true) @map("coach_auto_speak")
+  coachSpeechLang        String   @default("en-IN") @map("coach_speech_lang")
+  coachVoiceInput        Boolean  @default(true) @map("coach_voice_input")
+  coachSpeechRate        Float    @default(1) @map("coach_speech_rate")
+  createdAt              DateTime @default(now()) @map("created_at")
+  updatedAt              DateTime @updatedAt @map("updated_at")
+
+  @@map("user_life_preferences")
+}
+
+model CoachSession {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  workspaceId String   @map("workspace_id")
+  title       String?
+  topic       String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  messages  CoachMessage[]
+
+  @@index([userId, updatedAt])
+  @@map("coach_sessions")
+}
+
+model CoachMessage {
+  id        String            @id @default(cuid())
+  sessionId String            @map("session_id")
+  role      CoachMessageRole
+  content   String            @db.Text
+  createdAt DateTime          @default(now()) @map("created_at")
+
+  session CoachSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
+  @@map("coach_messages")
+}
+
+model AIInteraction {
+  id              String   @id @default(cuid())
+  userId          String   @map("user_id")
+  taskType        String   @map("task_type")
+  provider        String
+  model           String
+  latencyMs       Int      @map("latency_ms")
+  fellBack        Boolean  @default(false) @map("fell_back")
+  fallbackFrom    String?  @map("fallback_from")
+  promptTokens    Int?     @map("prompt_tokens")
+  completionTokens Int?    @map("completion_tokens")
+  errorCode       String?  @map("error_code")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@index([taskType])
+  @@map("ai_interactions")
+}
+
+model ExternalContextCache {
+  id        String   @id @default(cuid())
+  userId    String?  @map("user_id")
+  cacheKey  String   @map("cache_key")
+  category  String
+  payload   Json
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([cacheKey])
+  @@index([expiresAt])
+  @@map("external_context_cache")
+}
+
+model CalendarBusyBlock {
+  id         String   @id @default(cuid())
+  userId     String   @map("user_id")
+  externalId String   @map("external_id")
+  title      String?
+  startsAt   DateTime @map("starts_at")
+  endsAt     DateTime @map("ends_at")
+  syncedAt   DateTime @default(now()) @map("synced_at")
+
+  @@unique([userId, externalId])
+  @@index([userId, startsAt])
+  @@map("calendar_busy_blocks")
 }

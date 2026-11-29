@@ -124,7 +124,7 @@ export const PERSONAL_SERVICES: PersonalService[] = [
   {
     id: "ai",
     name: "AI Brief",
-    description: "Gemini-powered daily plan from your data",
+    description: "Groq/Haiku daily plan and insights from your data",
     href: "/ai",
     icon: Sparkles,
     status: "active",

@@ -75,6 +75,35 @@ export async function patchCalendarEvent(
   });
 }
 
+export async function listCalendarEvents(
+  auth: CalendarAuth,
+  timeMin: Date,
+  timeMax: Date,
+): Promise<Array<{ id: string; title: string | null; startsAt: Date; endsAt: Date }>> {
+  const calendar = getCalendar(auth);
+  const { data } = await calendar.events.list({
+    calendarId: PRIMARY_CALENDAR,
+    timeMin: timeMin.toISOString(),
+    timeMax: timeMax.toISOString(),
+    singleEvents: true,
+    orderBy: "startTime",
+    maxResults: 250,
+  });
+
+  return (data.items ?? [])
+    .filter((e) => e.id && (e.start?.dateTime || e.start?.date))
+    .map((e) => {
+      const startRaw = e.start?.dateTime ?? `${e.start?.date}T00:00:00.000Z`;
+      const endRaw = e.end?.dateTime ?? `${e.end?.date}T23:59:59.000Z`;
+      return {
+        id: e.id as string,
+        title: e.summary ?? null,
+        startsAt: new Date(startRaw),
+        endsAt: new Date(endRaw),
+      };
+    });
+}
+
 export async function deleteCalendarEvent(
   auth: CalendarAuth,
   eventId: string,

@@ -48,8 +48,13 @@ export async function PATCH(request: Request, context: RouteContext) {
     if (parsed.data.status) {
       if (parsed.data.status === "DONE") {
         data.completedAt = new Date();
+        data.skippedAt = null;
+      } else if (parsed.data.status === "SKIPPED") {
+        data.skippedAt = new Date();
+        data.completedAt = null;
       } else if (parsed.data.status === "TODO" || parsed.data.status === "IN_PROGRESS") {
         data.completedAt = null;
+        data.skippedAt = null;
       }
     }
 

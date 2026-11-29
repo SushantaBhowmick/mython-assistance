@@ -3,7 +3,10 @@ import { createJSONStorage, persist, type StateStorage } from "zustand/middlewar
 
 import { clearUserPause, markUserPause } from "@/lib/player/pause-intent";
 import { playerController } from "@/lib/player/player-controller";
+import { dedupeTracks } from "@/lib/music/playback-queue";
 import type { MusicTrack } from "@/types/music";
+
+export { buildSmartPlaybackQueue, buildHomePlaybackQueue } from "@/lib/music/playback-queue";
 
 export type PlayerStateName =
   | "unstarted"
@@ -195,12 +198,13 @@ export const usePlayerStore = create<PlayerStore>()(
       },
 
       playShuffledQueue: (tracks) => {
-        if (tracks.length === 0) return;
+        const unique = dedupeTracks(tracks);
+        if (unique.length === 0) return;
 
-        const shuffled = shuffleQueueItems(tracks);
+        const shuffled = shuffleQueueItems(unique);
         set({
           shuffleEnabled: true,
-          originalQueue: tracks,
+          originalQueue: unique,
           queue: shuffled,
           currentTrack: shuffled[0],
           currentIndex: 0,

@@ -1,6 +1,7 @@
 "use client";
 
-import { X } from "lucide-react";
+import { Maximize2, X } from "lucide-react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { TrackThumbnail } from "@/components/music/TrackThumbnail";
@@ -51,6 +52,11 @@ export function MiniPlayer() {
             </p>
           </div>
 
+          <Button type="button" variant="ghost" size="icon-sm" asChild className="shrink-0">
+            <Link href="/music/now-playing" aria-label="Expand player">
+              <Maximize2 className="size-4" />
+            </Link>
+          </Button>
           <Button
             type="button"
             variant="ghost"

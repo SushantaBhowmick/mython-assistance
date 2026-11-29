@@ -2,7 +2,7 @@ import { getUserId } from "@/lib/auth/user";
 import { handleRouteError } from "@/lib/api/handle-route-error";
 import { jsonError, jsonOk } from "@/lib/api/response";
 import { parseCommandAiSchema } from "@/lib/ai/schemas";
-import { generateGeminiText, isGeminiConfigured } from "@/lib/ai/gemini";
+import { aiGenerate, isAiConfigured } from "@/lib/ai";
 import { parseCommand, type ParsedCommand } from "@/lib/command/parse-command";
 
 const COMMAND_TYPES = `navigate | create-task | create-note | create-reminder | create-bookmark | create-course | create-application | create-transaction | set-focus | music-search | unknown`;
@@ -23,7 +23,7 @@ export async function POST(request: Request) {
       return jsonOk({ command: ruleBased, source: "rules" as const });
     }
 
-    if (!isGeminiConfigured()) {
+    if (!isAiConfigured()) {
       return jsonOk({ command: ruleBased, source: "rules" as const });
     }
 
@@ -43,14 +43,26 @@ Examples:
 - "play lofi" -> {"type":"music-search","query":"lofi"}
 - gibberish -> {"type":"unknown","raw":"..."}`;
 
-    const raw = await generateGeminiText(prompt);
-    const jsonMatch = raw.match(/\{[\s\S]*\}/);
+    const generated = await aiGenerate({
+      taskType: "parse-command",
+      prompt,
+      userId,
+      temperature: 0.2,
+      maxTokens: 512,
+    });
+    const jsonMatch = generated.text.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
       return jsonOk({ command: ruleBased, source: "rules" as const });
     }
 
     const command = JSON.parse(jsonMatch[0]) as ParsedCommand;
-    return jsonOk({ command, source: "gemini" as const });
+    return jsonOk({
+      command,
+      source: "ai" as const,
+      provider: generated.provider,
+      model: generated.model,
+      fellBack: generated.fellBack,
+    });
   } catch (error) {
     return handleRouteError(error, "[ai/parse-command]");
   }

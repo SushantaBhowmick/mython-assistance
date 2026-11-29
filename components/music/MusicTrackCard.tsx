@@ -25,6 +25,7 @@ import {
   removeFavorite,
   saveTrack,
 } from "@/lib/music/api-client";
+import { buildSmartPlaybackQueue } from "@/lib/music/playback-queue";
 import { usePlayerStore } from "@/store/player-store";
 import type { MusicTrack } from "@/types/music";
 import { cn } from "@/lib/utils";
@@ -96,7 +97,8 @@ export function MusicTrackCard({
   }
 
   function handlePlay() {
-    selectTrack(track, queue ?? [track]);
+    const candidates = queue ?? [track];
+    selectTrack(track, buildSmartPlaybackQueue(track, candidates, { diversify: true }));
   }
 
   return (

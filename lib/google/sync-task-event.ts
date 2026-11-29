@@ -12,7 +12,7 @@ import {
 import { getAppBaseUrl, isGoogleCalendarConfigured } from "@/lib/google/env";
 import { prisma } from "@/lib/prisma/client";
 
-async function getConnectionAuth(userId: string) {
+export async function getConnectionAuth(userId: string) {
   if (!isGoogleCalendarConfigured()) return null;
 
   const connection = await prisma.googleCalendarConnection.findUnique({

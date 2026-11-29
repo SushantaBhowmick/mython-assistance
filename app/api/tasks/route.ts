@@ -1,6 +1,7 @@
 import { getUserId } from "@/lib/auth/user";
 import { handleRouteError } from "@/lib/api/handle-route-error";
 import { jsonError, jsonOk } from "@/lib/api/response";
+import { getActiveWorkspace } from "@/lib/life/workspace";
 import { syncTaskToGoogleCalendar } from "@/lib/google/sync-task-event";
 import { createTaskSchema, listTasksQuerySchema } from "@/lib/tasks/schemas";
 import { buildTaskListWhere, serializeTask, serializeTaskDetail } from "@/lib/tasks/serialize";
@@ -9,10 +10,17 @@ import { prisma, safePrismaRead, withPrismaRetry } from "@/lib/prisma/client";
 function taskDataFromInput(data: {
   title: string;
   description?: string | null;
-  status?: "TODO" | "IN_PROGRESS" | "DONE" | "CANCELLED";
+  status?: "TODO" | "IN_PROGRESS" | "DONE" | "CANCELLED" | "SKIPPED";
   priority?: "LOW" | "MEDIUM" | "HIGH";
   dueAt?: string | null;
   projectTag?: string | null;
+  workspaceId?: string | null;
+  lifeAreaId?: string | null;
+  goalId?: string | null;
+  milestoneId?: string | null;
+  estimatedMinutes?: number | null;
+  actualMinutes?: number | null;
+  source?: "MANUAL" | "PLAN" | "AI" | "ROUTINE" | "CALENDAR";
 }) {
   const dueAt = data.dueAt ? new Date(data.dueAt) : null;
   const status = data.status ?? "TODO";
@@ -24,6 +32,13 @@ function taskDataFromInput(data: {
     priority: data.priority ?? "MEDIUM",
     dueAt,
     projectTag: data.projectTag ?? null,
+    workspaceId: data.workspaceId ?? null,
+    lifeAreaId: data.lifeAreaId ?? null,
+    goalId: data.goalId ?? null,
+    milestoneId: data.milestoneId ?? null,
+    estimatedMinutes: data.estimatedMinutes ?? null,
+    actualMinutes: data.actualMinutes ?? null,
+    source: data.source ?? "MANUAL",
     completedAt: status === "DONE" ? new Date() : null,
   };
 }
@@ -72,12 +87,15 @@ export async function POST(request: Request) {
     }
 
     const userId = await getUserId();
+    const workspace = await getActiveWorkspace(userId);
+    const input = taskDataFromInput(parsed.data);
+    if (!input.workspaceId) input.workspaceId = workspace.id;
 
     const task = await withPrismaRetry(() =>
       prisma.task.create({
         data: {
           userId,
-          ...taskDataFromInput(parsed.data),
+          ...input,
         },
       }),
     );

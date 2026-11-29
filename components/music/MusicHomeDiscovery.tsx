@@ -18,6 +18,7 @@ import {
   getPlaylists,
   getRecommendations,
 } from "@/lib/music/api-client";
+import { buildHomePlaybackQueue } from "@/lib/music/playback-queue";
 import { usePlayerStore } from "@/store/player-store";
 import type { MusicTrack, PlaylistSummary, RecommendationItem } from "@/types/music";
 
@@ -128,6 +129,15 @@ export function MusicHomeDiscovery() {
   const continueTrack = currentTrack ?? recent[0] ?? null;
   const showContent = !initialLoading;
 
+  function homeQueueFor(track: MusicTrack) {
+    return buildHomePlaybackQueue(track, {
+      recommendations: recommendations.map((r) => r.track),
+      recent,
+      favorites,
+      discoveries,
+    });
+  }
+
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -170,7 +180,7 @@ export function MusicHomeDiscovery() {
         >
           <MusicTrackCard
             track={continueTrack}
-            queue={recent.length > 0 ? recent : [continueTrack]}
+            queue={homeQueueFor(continueTrack)}
             savedTrackId={"id" in continueTrack ? continueTrack.id : undefined}
           />
         </MusicSection>
@@ -181,7 +191,16 @@ export function MusicHomeDiscovery() {
           title="Recently played"
           action={<ShufflePlayButton tracks={recent} />}
         >
-          <MusicTrackRow tracks={recent} queue={recent} />
+          <MusicTrackRow
+            tracks={recent}
+            queue={
+              recent[0]
+                ? homeQueueFor(recent[0])
+                : continueTrack
+                  ? homeQueueFor(continueTrack)
+                  : recent
+            }
+          />
         </MusicSection>
       )}
 
@@ -193,7 +212,7 @@ export function MusicHomeDiscovery() {
         >
           <MusicTrackRow
             tracks={mostPlayed}
-            queue={mostPlayed}
+            queue={mostPlayed[0] ? homeQueueFor(mostPlayed[0]) : mostPlayed}
             getBadge={(track) => {
               const count = (track as MusicTrack & { playCount?: number }).playCount;
               return count ? `${count} plays` : undefined;
@@ -214,7 +233,10 @@ export function MusicHomeDiscovery() {
             </div>
           }
         >
-          <MusicTrackRow tracks={favorites.slice(0, 10)} queue={favorites} />
+          <MusicTrackRow
+            tracks={favorites.slice(0, 10)}
+            queue={favorites.length > 0 ? homeQueueFor(favorites[0]) : favorites}
+          />
         </MusicSection>
       )}
 
@@ -252,7 +274,11 @@ export function MusicHomeDiscovery() {
         >
           <MusicTrackRow
             tracks={recommendations.map((item) => item.track)}
-            queue={recommendations.map((item) => item.track)}
+            queue={
+              recommendations.length > 0
+                ? homeQueueFor(recommendations[0].track)
+                : recommendations.map((item) => item.track)
+            }
             getReason={(track) =>
               recommendations.find((item) => item.track.videoId === track.videoId)?.reason
             }

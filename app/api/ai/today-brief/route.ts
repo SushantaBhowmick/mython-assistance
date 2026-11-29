@@ -2,15 +2,15 @@ import { getUserId } from "@/lib/auth/user";
 import { handleRouteError } from "@/lib/api/handle-route-error";
 import { jsonError, jsonOk } from "@/lib/api/response";
 import { briefPromptFromContext, buildBriefContext } from "@/lib/ai/build-brief-context";
-import { generateGeminiText, isGeminiConfigured } from "@/lib/ai/gemini";
+import { aiGenerate, isAiConfigured } from "@/lib/ai";
 import { canGenerateBrief, markBriefGenerated } from "@/lib/ai/rate-limit";
 import { prisma, withPrismaRetry } from "@/lib/prisma/client";
 
 export async function POST() {
   try {
-    if (!isGeminiConfigured()) {
+    if (!isAiConfigured()) {
       return jsonError(
-        "AI is not configured. Add GEMINI_API_KEY to your environment.",
+        "AI is not configured. Add GROQ_API_KEY or ANTHROPIC_API_KEY to your environment.",
         503,
       );
     }
@@ -23,7 +23,13 @@ export async function POST() {
 
     const ctx = await buildBriefContext(userId);
     const prompt = briefPromptFromContext(ctx);
-    const content = await generateGeminiText(prompt);
+    const generated = await aiGenerate({
+      taskType: "today-brief",
+      prompt,
+      userId,
+      maxTokens: 1024,
+    });
+    const content = generated.text;
 
     const brief = await withPrismaRetry(() =>
       prisma.aiBrief.create({

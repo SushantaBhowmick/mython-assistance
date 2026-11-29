@@ -87,7 +87,7 @@ export function MusicLayout({ children }: { children: React.ReactNode }) {
         <aside className="hidden md:block md:w-56 md:shrink-0">
           <div className="sticky top-6 space-y-5 rounded-2xl border bg-card/40 p-4 shadow-sm backdrop-blur-md">
             <div className="flex flex-col items-center gap-2 text-center">
-              <BrandMark size="md" href="/music" />
+              <BrandMark size="md" href="/dashboard" />
               <p className="text-xs text-muted-foreground">Music</p>
             </div>
 

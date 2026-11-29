@@ -38,6 +38,20 @@ function TodayBriefPanelInner() {
     void loadHistory();
   }, [loadHistory]);
 
+  useEffect(() => {
+    void (async () => {
+      try {
+        const res = await fetch("/api/ai/status", { cache: "no-store" });
+        if (res.ok) {
+          const data = await res.json();
+          setConfigured(Boolean(data.configured));
+        }
+      } catch {
+        // Keep default until generate is attempted
+      }
+    })();
+  }, []);
+
   async function generateBrief() {
     setGenerating(true);
     try {
@@ -79,7 +93,8 @@ function TodayBriefPanelInner() {
         </Button>
         {!configured && (
           <p className="text-sm text-muted-foreground">
-            Add <code className="text-xs">GEMINI_API_KEY</code> to your environment to enable AI.
+            Add <code className="text-xs">GROQ_API_KEY</code> or{" "}
+            <code className="text-xs">ANTHROPIC_API_KEY</code> to your environment to enable AI.
           </p>
         )}
       </div>

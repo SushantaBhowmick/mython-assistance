@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const taskStatus = z.enum(["TODO", "IN_PROGRESS", "DONE", "CANCELLED"]);
+const taskStatus = z.enum(["TODO", "IN_PROGRESS", "DONE", "CANCELLED", "SKIPPED"]);
 const taskPriority = z.enum(["LOW", "MEDIUM", "HIGH"]);
 
 const dueAtSchema = z
@@ -17,6 +17,13 @@ export const createTaskSchema = z.object({
   priority: taskPriority.optional().default("MEDIUM"),
   dueAt: dueAtSchema,
   projectTag: z.string().trim().max(80).optional().nullable(),
+  workspaceId: z.string().optional().nullable(),
+  lifeAreaId: z.string().optional().nullable(),
+  goalId: z.string().optional().nullable(),
+  milestoneId: z.string().optional().nullable(),
+  estimatedMinutes: z.number().int().min(0).max(24 * 60).optional().nullable(),
+  actualMinutes: z.number().int().min(0).max(24 * 60).optional().nullable(),
+  source: z.enum(["MANUAL", "PLAN", "AI", "ROUTINE", "CALENDAR"]).optional(),
 });
 
 export const updateTaskSchema = z.object({
@@ -26,6 +33,13 @@ export const updateTaskSchema = z.object({
   priority: taskPriority.optional(),
   dueAt: dueAtSchema,
   projectTag: z.string().trim().max(80).optional().nullable(),
+  workspaceId: z.string().optional().nullable(),
+  lifeAreaId: z.string().optional().nullable(),
+  goalId: z.string().optional().nullable(),
+  milestoneId: z.string().optional().nullable(),
+  estimatedMinutes: z.number().int().min(0).max(24 * 60).optional().nullable(),
+  actualMinutes: z.number().int().min(0).max(24 * 60).optional().nullable(),
+  source: z.enum(["MANUAL", "PLAN", "AI", "ROUTINE", "CALENDAR"]).optional(),
 });
 
 export const listTasksQuerySchema = z.object({

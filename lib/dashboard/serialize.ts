@@ -6,6 +6,11 @@ import { serializeNoteSummary } from "@/lib/notes/serialize";
 import { isNotesUnlocked } from "@/lib/notes/vault";
 import { serializeReminder, reminderInclude, getEffectiveRemindAt } from "@/lib/reminders/serialize";
 import { serializeTask } from "@/lib/tasks/serialize";
+import { loadTodayCapacity } from "@/lib/life/capacity";
+import { detectScheduleConflicts } from "@/lib/life/calendar-sync";
+import { fetchAqi, fetchNews, fetchWeather, geocodeCity } from "@/lib/life/context";
+import { serializeRoutine } from "@/lib/life/serialize";
+import { getActiveWorkspace } from "@/lib/life/workspace";
 import { prisma } from "@/lib/prisma/client";
 import { CourseStatus, ApplicationStatus } from "@prisma/client";
 
@@ -134,6 +139,66 @@ export async function loadDashboardSummary(userId: string): Promise<DashboardSum
     }),
   ]);
 
+  const workspace = await getActiveWorkspace(userId);
+  const [capacity, conflicts, nextTaskRow, milestoneRows, routineRows, lifePrefs] =
+    await Promise.all([
+      loadTodayCapacity(userId, workspace.id),
+      detectScheduleConflicts(userId, workspace.id, now),
+      prisma.task.findFirst({
+        where: {
+          userId,
+          OR: [{ workspaceId: workspace.id }, { workspaceId: null }],
+          status: { in: [TaskStatus.TODO, TaskStatus.IN_PROGRESS] },
+        },
+        orderBy: [{ priority: "desc" }, { dueAt: "asc" }, { updatedAt: "desc" }],
+      }),
+      prisma.milestone.findMany({
+        where: {
+          userId,
+          status: { in: ["PENDING", "IN_PROGRESS"] },
+          goal: { workspaceId: workspace.id, status: "ACTIVE" },
+        },
+        include: { goal: { select: { title: true } } },
+        orderBy: { dueAt: "asc" },
+        take: 5,
+      }),
+      prisma.routine.findMany({
+        where: { userId, workspaceId: workspace.id, active: true },
+        include: {
+          logs: {
+            where: { date: { gte: new Date(now.toISOString().slice(0, 10)) } },
+            take: 2,
+          },
+        },
+        take: 6,
+      }),
+      prisma.userLifePreferences.findUnique({ where: { userId } }),
+    ]);
+
+  type LifeContext = NonNullable<NonNullable<DashboardSummary["life"]>["context"]>;
+  let context: LifeContext | undefined;
+
+  try {
+    if (lifePrefs?.manualCity && (lifePrefs.weatherEnabled || lifePrefs.aqiEnabled)) {
+      const geo = await geocodeCity(lifePrefs.manualCity);
+      const weather = lifePrefs.weatherEnabled
+        ? await fetchWeather(geo.lat, geo.lon)
+        : undefined;
+      const aqi = lifePrefs.aqiEnabled ? await fetchAqi(geo.lat, geo.lon) : undefined;
+      const news =
+        lifePrefs.newsTopics.length > 0
+          ? await fetchNews(lifePrefs.newsTopics[0] ?? "technology", 5)
+          : undefined;
+      context = {
+        weather: weather as LifeContext["weather"],
+        aqi: aqi as LifeContext["aqi"],
+        news: news as LifeContext["news"],
+      };
+    }
+  } catch {
+    context = undefined;
+  }
+
   const musicContinue = musicStat
     ? {
         videoId: musicStat.track.videoId,
@@ -162,6 +227,20 @@ export async function loadDashboardSummary(userId: string): Promise<DashboardSum
     notesRecent: notesRecentRows.map(serializeNoteSummary),
     notesPinned: notesPinnedRows.map(serializeNoteSummary),
     musicContinue,
+    life: {
+      workspaceId: workspace.id,
+      capacity,
+      nextTask: nextTaskRow ? serializeTask(nextTaskRow) : null,
+      activeMilestones: milestoneRows.map((m) => ({
+        id: m.id,
+        title: m.title,
+        goalTitle: m.goal.title,
+        dueAt: m.dueAt?.toISOString() ?? null,
+      })),
+      routinesToday: routineRows.map(serializeRoutine),
+      calendarConflicts: conflicts,
+      context,
+    },
   };
 }
 

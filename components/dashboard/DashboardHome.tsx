@@ -18,6 +18,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { ContinueMusicWidget } from "@/components/dashboard/ContinueMusicWidget";
+import { DashboardLifePanel } from "@/components/life/DashboardLifePanel";
 import { DashboardFocus } from "@/components/dashboard/DashboardFocus";
 import { CommandPaletteTrigger } from "@/components/shell/CommandPaletteTrigger";
 import { ServiceCard } from "@/components/shell/ServiceCard";
@@ -161,6 +162,10 @@ export function DashboardHome() {
           </div>
         )}
       </section>
+
+      {!loading && summary?.life && (
+        <DashboardLifePanel life={summary.life} onRefresh={() => void reload()} />
+      )}
 
       {loading ? (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
