@@ -93,7 +93,7 @@ export function DashboardLifePanel({
       <div className="grid gap-3 sm:grid-cols-3">
         <Stat
           label="Planned (today)"
-          hint="Routine blocks + tasks due today"
+          hint="Open tasks (est.) + today’s schedule blocks — capped at 24h"
           value={`${capacity.plannedMinutes}m`}
           icon={Target}
         />

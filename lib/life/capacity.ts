@@ -62,7 +62,8 @@ export async function loadTodayCapacity(
   const blocks = (profile?.blocks as ScheduleBlock[] | null) ?? [];
   const todayBlockList = blocksForDay(blocks, dayOfWeek);
   const { currentBlock, nextBlock } = currentAndNextBlock(blocks, at);
-  const schedulePlannedMinutes = minutesForBlocks(todayBlockList);
+  const rawScheduleMinutes = minutesForBlocks(todayBlockList);
+  const schedulePlannedMinutes = Math.min(1440, rawScheduleMinutes);
   const { learningMinutes, focusMinutes } = learningAndFocusCapacityMinutes(blocks, dayOfWeek);
   const progress = await loadLifeProgress(userId, workspaceId);
 
@@ -74,7 +75,7 @@ export async function loadTodayCapacity(
       where: {
         userId,
         OR: [{ workspaceId }, { workspaceId: null }],
-        status: { in: ["TODO", "IN_PROGRESS", "DONE"] },
+        status: { in: ["TODO", "IN_PROGRESS"] },
         dueAt: { gte: todayStart, lte: todayEnd },
       },
       _sum: { estimatedMinutes: true, actualMinutes: true },
@@ -108,7 +109,10 @@ export async function loadTodayCapacity(
   const studyTrackedMinutes = sessionAgg._sum.minutes ?? 0;
   const taskTimeTrackedMinutes = timeEntryAgg._sum.minutes ?? 0;
   const trackedMinutes = studyTrackedMinutes + taskTimeTrackedMinutes + taskActual;
-  const totalPlannedMinutes = taskPlannedMinutes + schedulePlannedMinutes;
+  const totalPlannedMinutes = Math.min(
+    1440,
+    taskPlannedMinutes + schedulePlannedMinutes,
+  );
   const remainingFocusMinutes = Math.max(0, focusMinutes - trackedMinutes);
 
   return {

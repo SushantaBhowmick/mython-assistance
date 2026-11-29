@@ -5,6 +5,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import {
+  COACH_MIC_AUTO_SEND_SILENCE_MS,
+  type CoachMicMode,
+} from "@/lib/life/coach-voice-types";
 import { cn } from "@/lib/utils";
 
 type RecInstance = {
@@ -14,42 +18,86 @@ type RecInstance = {
   continuous: boolean;
   start: () => void;
   stop: () => void;
-  onresult: ((event: { results: { 0?: { 0?: { transcript?: string } } } }) => void) | null;
+  onresult: ((event: {
+    resultIndex: number;
+    results: ArrayLike<{ isFinal: boolean; 0?: { transcript?: string } }>;
+  }) => void) | null;
   onerror: (() => void) | null;
   onend: (() => void) | null;
 };
 
 export function VoiceCoachButton({
+  mode = "auto_send",
+  speechLang = "en-IN",
   onTranscript,
+  onDraft,
   onListeningChange,
   disabled,
   className,
 }: {
-  onTranscript: (text: string) => void;
+  mode?: CoachMicMode;
+  speechLang?: string;
+  onTranscript?: (text: string) => void;
+  onDraft?: (text: string) => void;
   onListeningChange?: (listening: boolean) => void;
   disabled?: boolean;
   className?: string;
 }) {
   const [listening, setListening] = useState(false);
   const recRef = useRef<RecInstance | null>(null);
+  const draftRef = useRef("");
+  const keepListeningRef = useRef(false);
+  const silenceTimerRef = useRef<number | null>(null);
+  const holdingRef = useRef(false);
 
-  const endListening = useCallback(() => {
-    setListening(false);
-    recRef.current = null;
+  const clearSilenceTimer = useCallback(() => {
+    if (silenceTimerRef.current != null) {
+      window.clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
   }, []);
+
+  const endListening = useCallback(
+    (options?: { send?: boolean }) => {
+      keepListeningRef.current = false;
+      clearSilenceTimer();
+      setListening(false);
+      recRef.current = null;
+
+      const text = draftRef.current.trim();
+      if (options?.send && text && onTranscript) {
+        onTranscript(text);
+        draftRef.current = "";
+        onDraft?.("");
+      }
+    },
+    [clearSilenceTimer, onDraft, onTranscript],
+  );
 
   useEffect(() => {
     onListeningChange?.(listening);
   }, [listening, onListeningChange]);
 
-  useEffect(() => () => recRef.current?.stop(), []);
-
-  const toggle = useCallback(() => {
-    if (listening) {
+  useEffect(
+    () => () => {
+      keepListeningRef.current = false;
+      clearSilenceTimer();
       recRef.current?.stop();
-      return;
-    }
+    },
+    [clearSilenceTimer],
+  );
 
+  const scheduleAutoSend = useCallback(() => {
+    if (mode !== "auto_send" || !onTranscript) return;
+    clearSilenceTimer();
+    silenceTimerRef.current = window.setTimeout(() => {
+      if (!draftRef.current.trim()) return;
+      recRef.current?.stop();
+      endListening({ send: true });
+    }, COACH_MIC_AUTO_SEND_SILENCE_MS);
+  }, [clearSilenceTimer, endListening, mode, onTranscript]);
+
+  const startRecognition = useCallback(() => {
     type RecCtor = new () => RecInstance;
     const W = window as Window & {
       webkitSpeechRecognition?: RecCtor;
@@ -61,36 +109,104 @@ export function VoiceCoachButton({
       return;
     }
 
+    draftRef.current = "";
+    onDraft?.("");
+
     const rec = new SR();
-    rec.lang = "en-IN";
-    rec.interimResults = false;
+    rec.lang = speechLang;
+    rec.interimResults = true;
     rec.maxAlternatives = 1;
-    rec.continuous = false;
+    rec.continuous = mode !== "hold_to_talk" ? true : true;
 
     rec.onresult = (event) => {
-      const text = event.results[0]?.[0]?.transcript;
-      if (text) onTranscript(text);
+      let finals = "";
+      let interim = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const piece = event.results[i]?.[0]?.transcript ?? "";
+        if (event.results[i]?.isFinal) finals += piece;
+        else interim += piece;
+      }
+      if (finals) {
+        draftRef.current = `${draftRef.current}${draftRef.current ? " " : ""}${finals}`.trim();
+        if (mode === "auto_send") scheduleAutoSend();
+      }
+      if (mode === "compose_send") {
+        const display = `${draftRef.current}${interim ? (draftRef.current ? " " : "") + interim : ""}`.trim();
+        onDraft?.(display);
+      }
     };
 
     rec.onerror = () => {
       toast.error("Could not capture voice — check mic permission");
-      endListening();
+      endListening({ send: false });
     };
 
     rec.onend = () => {
-      endListening();
+      if (keepListeningRef.current && recRef.current && mode !== "hold_to_talk") {
+        try {
+          rec.start();
+        } catch {
+          endListening({ send: false });
+        }
+        return;
+      }
+
+      endListening({ send: false });
     };
 
     recRef.current = rec;
+    keepListeningRef.current = true;
     setListening(true);
 
     try {
       rec.start();
     } catch {
-      endListening();
+      endListening({ send: false });
       toast.error("Microphone is busy — try again");
     }
-  }, [endListening, listening, onTranscript]);
+  }, [endListening, mode, onDraft, onTranscript, scheduleAutoSend, speechLang]);
+
+  const toggleTap = useCallback(() => {
+    if (mode === "hold_to_talk") return;
+
+    if (listening) {
+      clearSilenceTimer();
+      const text = draftRef.current.trim();
+      keepListeningRef.current = false;
+      recRef.current?.stop();
+      if (mode === "auto_send" && text && onTranscript) {
+        onTranscript(text);
+        draftRef.current = "";
+        onDraft?.("");
+      } else if (mode === "compose_send") {
+        onDraft?.(text);
+      }
+      return;
+    }
+
+    startRecognition();
+  }, [clearSilenceTimer, listening, mode, onDraft, onTranscript, startRecognition]);
+
+  const onHoldStart = useCallback(() => {
+    if (mode !== "hold_to_talk" || listening) return;
+    holdingRef.current = true;
+    startRecognition();
+  }, [listening, mode, startRecognition]);
+
+  const onHoldEnd = useCallback(() => {
+    if (mode !== "hold_to_talk") return;
+    holdingRef.current = false;
+    keepListeningRef.current = false;
+    const text = draftRef.current.trim();
+    recRef.current?.stop();
+    if (text && onTranscript) {
+      onTranscript(text);
+      draftRef.current = "";
+      onDraft?.("");
+    }
+  }, [mode, onDraft, onTranscript]);
+
+  const holdMode = mode === "hold_to_talk";
 
   return (
     <div className={cn("relative shrink-0", className)}>
@@ -110,18 +226,29 @@ export function VoiceCoachButton({
         type="button"
         variant={listening ? "default" : "outline"}
         size="icon"
-        onClick={toggle}
+        onClick={holdMode ? undefined : toggleTap}
+        onPointerDown={holdMode ? onHoldStart : undefined}
+        onPointerUp={holdMode ? onHoldEnd : undefined}
+        onPointerLeave={holdMode ? onHoldEnd : undefined}
+        onContextMenu={(e) => holdMode && e.preventDefault()}
         disabled={disabled}
-        title={listening ? "Stop listening" : "Start voice input"}
+        title={
+          holdMode
+            ? "Press and hold while you speak"
+            : listening
+              ? mode === "compose_send"
+                ? "Stop — review text, then Send"
+                : "Stop (or wait for auto-send after a pause)"
+              : "Start voice input"
+        }
         aria-pressed={listening}
-        aria-label={listening ? "Microphone on — stop" : "Start microphone"}
         className={cn(
-          "relative z-10 transition-all duration-300",
+          "relative z-10 touch-none select-none transition-all duration-300",
           listening &&
             "border-red-500/80 bg-red-600 text-white hover:bg-red-600 hover:text-white shadow-md shadow-red-500/35",
         )}
       >
-        {listening ? (
+        {listening && !holdMode ? (
           <Square className="life-mic-icon-active size-3.5 fill-current" />
         ) : (
           <Mic className="size-4" />

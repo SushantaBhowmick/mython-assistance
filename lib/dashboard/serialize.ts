@@ -140,6 +140,9 @@ export async function loadDashboardSummary(userId: string): Promise<DashboardSum
   ]);
 
   const workspace = await getActiveWorkspace(userId);
+
+  const lifePrefsPromise = prisma.userLifePreferences.findUnique({ where: { userId } });
+
   const [capacity, conflicts, nextTaskRow, milestoneRows, routineRows, lifePrefs] =
     await Promise.all([
       loadTodayCapacity(userId, workspace.id),
@@ -172,32 +175,40 @@ export async function loadDashboardSummary(userId: string): Promise<DashboardSum
         },
         take: 6,
       }),
-      prisma.userLifePreferences.findUnique({ where: { userId } }),
+      lifePrefsPromise,
     ]);
 
   type LifeContext = NonNullable<NonNullable<DashboardSummary["life"]>["context"]>;
   let context: LifeContext | undefined;
 
-  try {
-    if (lifePrefs?.manualCity && (lifePrefs.weatherEnabled || lifePrefs.aqiEnabled)) {
+  async function loadLifeContext(): Promise<LifeContext | undefined> {
+    try {
+      if (!lifePrefs?.manualCity) return undefined;
+      if (!lifePrefs.weatherEnabled && !lifePrefs.aqiEnabled && lifePrefs.newsTopics.length === 0) {
+        return undefined;
+      }
       const geo = await geocodeCity(lifePrefs.manualCity);
-      const weather = lifePrefs.weatherEnabled
-        ? await fetchWeather(geo.lat, geo.lon)
-        : undefined;
-      const aqi = lifePrefs.aqiEnabled ? await fetchAqi(geo.lat, geo.lon) : undefined;
-      const news =
+      const [weather, aqi, news] = await Promise.all([
+        lifePrefs.weatherEnabled ? fetchWeather(geo.lat, geo.lon) : Promise.resolve(undefined),
+        lifePrefs.aqiEnabled ? fetchAqi(geo.lat, geo.lon) : Promise.resolve(undefined),
         lifePrefs.newsTopics.length > 0
-          ? await fetchNews(lifePrefs.newsTopics[0] ?? "technology", 5)
-          : undefined;
-      context = {
+          ? fetchNews(lifePrefs.newsTopics[0] ?? "technology", 5)
+          : Promise.resolve(undefined),
+      ]);
+      return {
         weather: weather as LifeContext["weather"],
         aqi: aqi as LifeContext["aqi"],
         news: news as LifeContext["news"],
       };
+    } catch {
+      return undefined;
     }
-  } catch {
-    context = undefined;
   }
+
+  context = await Promise.race([
+    loadLifeContext(),
+    new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 2500)),
+  ]);
 
   const musicContinue = musicStat
     ? {

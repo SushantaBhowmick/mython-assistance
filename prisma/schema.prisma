@@ -799,6 +799,8 @@ model UserLifePreferences {
   coachSpeechLang        String   @default("en-IN") @map("coach_speech_lang")
   coachVoiceInput        Boolean  @default(true) @map("coach_voice_input")
   coachSpeechRate        Float    @default(1) @map("coach_speech_rate")
+  coachMicMode           String   @default("auto_send") @map("coach_mic_mode")
+  coachSpeechVoiceStyle  String   @default("default") @map("coach_speech_voice_style")
   createdAt              DateTime @default(now()) @map("created_at")
   updatedAt              DateTime @updatedAt @map("updated_at")
 

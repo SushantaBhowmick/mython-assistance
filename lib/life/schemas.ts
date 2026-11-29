@@ -101,6 +101,8 @@ export const lifePreferencesSchema = z.object({
   coachSpeechLang: z.string().max(16).optional(),
   coachVoiceInput: z.boolean().optional(),
   coachSpeechRate: z.number().min(0.5).max(2).optional(),
+  coachMicMode: z.enum(["auto_send", "compose_send", "hold_to_talk"]).optional(),
+  coachSpeechVoiceStyle: z.enum(["default", "female"]).optional(),
 });
 
 export const planIngestPreviewSchema = z.object({

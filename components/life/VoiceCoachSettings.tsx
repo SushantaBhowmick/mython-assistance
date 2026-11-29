@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import type { CoachMicMode, CoachSpeechVoiceStyle } from "@/lib/life/coach-voice-types";
 import { preloadSpeechVoices } from "@/lib/life/voice-client";
 
 export type VoicePrefs = {
@@ -13,7 +14,27 @@ export type VoicePrefs = {
   coachVoiceInput: boolean;
   coachSpeechLang: string;
   coachSpeechRate: number;
+  coachMicMode: CoachMicMode;
+  coachSpeechVoiceStyle: CoachSpeechVoiceStyle;
 };
+
+const MIC_MODE_OPTIONS: { value: CoachMicMode; label: string; hint: string }[] = [
+  {
+    value: "auto_send",
+    label: "Tap to talk (default)",
+    hint: "Longer pause tolerance, then sends automatically",
+  },
+  {
+    value: "compose_send",
+    label: "Type in chat box first",
+    hint: "Mic fills the box — you press Send",
+  },
+  {
+    value: "hold_to_talk",
+    label: "Press and hold",
+    hint: "Hold while speaking; release to send",
+  },
+];
 
 export function VoiceCoachSettings({
   onChange,
@@ -25,6 +46,8 @@ export function VoiceCoachSettings({
     coachVoiceInput: true,
     coachSpeechLang: "en-IN",
     coachSpeechRate: 1,
+    coachMicMode: "auto_send",
+    coachSpeechVoiceStyle: "default",
   });
   const [loading, setLoading] = useState(true);
 
@@ -35,11 +58,13 @@ export function VoiceCoachSettings({
       if (res.ok) {
         const data = await res.json();
         const p = data.preferences;
-        const next = {
+        const next: VoicePrefs = {
           coachAutoSpeak: p.coachAutoSpeak ?? true,
           coachVoiceInput: p.coachVoiceInput ?? true,
           coachSpeechLang: p.coachSpeechLang ?? "en-IN",
           coachSpeechRate: p.coachSpeechRate ?? 1,
+          coachMicMode: (p.coachMicMode as CoachMicMode) ?? "auto_send",
+          coachSpeechVoiceStyle: (p.coachSpeechVoiceStyle as CoachSpeechVoiceStyle) ?? "default",
         };
         setPrefs(next);
         onChange?.(next);
@@ -68,12 +93,56 @@ export function VoiceCoachSettings({
 
   return (
     <section className="space-y-4 rounded-xl border p-4">
-      <h2 className="font-medium">Voice coach (Phase 2)</h2>
+      <h2 className="font-medium">Voice coach</h2>
       <p className="text-sm text-muted-foreground">
-        Mic uses your browser (Chrome/Edge). Replies can be read aloud — no extra API key.
+        Mic uses Chrome/Edge speech. Pick how the mic behaves and how replies sound.
       </p>
-      <Toggle label="Voice input (mic)" checked={prefs.coachVoiceInput} onChange={(v) => update("coachVoiceInput", v)} disabled={loading} />
-      <Toggle label="Read replies aloud" checked={prefs.coachAutoSpeak} onChange={(v) => update("coachAutoSpeak", v)} disabled={loading} />
+      <Toggle
+        label="Voice input (mic)"
+        checked={prefs.coachVoiceInput}
+        onChange={(v) => update("coachVoiceInput", v)}
+        disabled={loading}
+      />
+      <Toggle
+        label="Read replies aloud"
+        checked={prefs.coachAutoSpeak}
+        onChange={(v) => update("coachAutoSpeak", v)}
+        disabled={loading}
+      />
+      <div>
+        <Label htmlFor="coach-mic-mode">Mic mode</Label>
+        <select
+          id="coach-mic-mode"
+          className="mt-1 w-full rounded-md border bg-background px-2 py-2 text-sm"
+          value={prefs.coachMicMode}
+          disabled={loading}
+          onChange={(e) => update("coachMicMode", e.target.value as CoachMicMode)}
+        >
+          {MIC_MODE_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {MIC_MODE_OPTIONS.find((m) => m.value === prefs.coachMicMode)?.hint}
+        </p>
+      </div>
+      <div>
+        <Label htmlFor="coach-voice-style">Reply voice</Label>
+        <select
+          id="coach-voice-style"
+          className="mt-1 w-full rounded-md border bg-background px-2 py-2 text-sm"
+          value={prefs.coachSpeechVoiceStyle}
+          disabled={loading}
+          onChange={(e) =>
+            update("coachSpeechVoiceStyle", e.target.value as CoachSpeechVoiceStyle)
+          }
+        >
+          <option value="default">System default</option>
+          <option value="female">Professional female (when available)</option>
+        </select>
+      </div>
       <div>
         <Label htmlFor="coach-lang">Speech language</Label>
         <select
@@ -83,9 +152,10 @@ export function VoiceCoachSettings({
           disabled={loading}
           onChange={(e) => update("coachSpeechLang", e.target.value)}
         >
-          <option value="en-IN">English (India)</option>
+          <option value="en-IN">English (India) — Hinglish OK</option>
           <option value="en-US">English (US)</option>
           <option value="hi-IN">Hindi (India)</option>
+          <option value="bn-IN">Bengali (India)</option>
         </select>
       </div>
       <Button type="button" variant="secondary" onClick={() => void save()} disabled={loading}>
