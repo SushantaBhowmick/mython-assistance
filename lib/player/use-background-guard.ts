@@ -7,11 +7,12 @@ import {
   persistMediaSessionSnapshot,
 } from "@/lib/media-session";
 import { startAudioKeepalive, stopAudioKeepalive } from "@/lib/player/audio-keepalive";
+import { nudgeBackgroundPlayback, resetStalledTicks } from "@/lib/player/background-resume";
+import { isBackgroundAudioBridgeActive } from "@/lib/player/background-audio-bridge";
 import {
-  forceBackgroundResume,
-  nudgeBackgroundPlayback,
-  resetStalledTicks,
-} from "@/lib/player/background-resume";
+  onDocumentVisibilityChange,
+  subscribeBackgroundBridgeTrackChanges,
+} from "@/lib/player/visibility-playback";
 import { usePlayerStore } from "@/store/player-store";
 
 export function useBackgroundGuard() {
@@ -31,7 +32,10 @@ export function useBackgroundGuard() {
           usePlayerStore.getState();
         if (!isPlaying || !currentTrack) return;
 
-        nudgeBackgroundPlayback();
+        if (!isBackgroundAudioBridgeActive()) {
+          nudgeBackgroundPlayback();
+        }
+
         persistMediaSessionSnapshot(currentTrack, true, duration, currentTime);
       }, intervalMs);
     }
@@ -52,21 +56,16 @@ export function useBackgroundGuard() {
     }
 
     function onLifecycle() {
+      onDocumentVisibilityChange();
+
       const { isPlaying, currentTrack } = usePlayerStore.getState();
       if (!isPlaying || !currentTrack) {
         onPlaybackStopped();
         return;
       }
 
-      if (document.visibilityState === "hidden") {
-        holdMediaSession(currentTrack);
-        startAudioKeepalive();
-        forceBackgroundResume();
-        startNudge(250);
-        return;
-      }
-
-      startNudge(500);
+      const hidden = document.visibilityState === "hidden";
+      startNudge(hidden ? 900 : 600);
     }
 
     const unsubscribe = usePlayerStore.subscribe((state, prev) => {
@@ -79,6 +78,8 @@ export function useBackgroundGuard() {
       }
     });
 
+    const unsubscribeBridge = subscribeBackgroundBridgeTrackChanges();
+
     document.addEventListener("visibilitychange", onLifecycle);
     window.addEventListener("pagehide", onLifecycle);
     window.addEventListener("pageshow", onLifecycle);
@@ -86,15 +87,12 @@ export function useBackgroundGuard() {
     const initial = usePlayerStore.getState();
     if (initial.isPlaying && initial.currentTrack) {
       onPlaybackStarted();
-      if (document.visibilityState === "hidden") {
-        onLifecycle();
-      } else {
-        startNudge(500);
-      }
+      startNudge(document.visibilityState === "hidden" ? 900 : 600);
     }
 
     return () => {
       unsubscribe();
+      unsubscribeBridge();
       document.removeEventListener("visibilitychange", onLifecycle);
       window.removeEventListener("pagehide", onLifecycle);
       window.removeEventListener("pageshow", onLifecycle);

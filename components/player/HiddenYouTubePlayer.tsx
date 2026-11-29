@@ -10,7 +10,7 @@ import {
   engineLoadedVideoId,
   onPlayerApiReady,
 } from "@/lib/player/immediate-playback";
-import { handleVisibilityChange } from "@/lib/player/background-playback";
+import { isBackgroundAudioBridgeActive } from "@/lib/player/background-audio-bridge";
 import { nudgeBackgroundPlayback } from "@/lib/player/background-resume";
 import { consumeUserPause } from "@/lib/player/pause-intent";
 import { playerController } from "@/lib/player/player-controller";
@@ -240,6 +240,7 @@ export function HiddenYouTubePlayer() {
     if (!isReady || !currentTrack) return;
     if (loadedVideoIdRef.current !== currentTrack.videoId) return;
     if (prevIsPlayingRef.current === isPlaying) return;
+    if (isBackgroundAudioBridgeActive()) return;
 
     prevIsPlayingRef.current = isPlaying;
     suppressYtEventsRef.current = true;
@@ -293,14 +294,6 @@ export function HiddenYouTubePlayer() {
     lastRecordedRef.current = currentTrack.videoId;
     recordHistory({ track: currentTrack }).catch(() => undefined);
   }, [currentTrack, isPlaying]);
-
-  useEffect(() => {
-    function onVis() {
-      handleVisibilityChange();
-    }
-    document.addEventListener("visibilitychange", onVis);
-    return () => document.removeEventListener("visibilitychange", onVis);
-  }, []);
 
   return (
     <div ref={shellRef} className="bg-black">

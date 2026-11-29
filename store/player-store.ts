@@ -1,6 +1,10 @@
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 
+import {
+  startBackgroundAudioBridge,
+  stopBackgroundAudioBridge,
+} from "@/lib/player/background-audio-bridge";
 import { setSuppressYtEvents } from "@/lib/player/engine-sync";
 import { onUserSelectTrack } from "@/lib/player/immediate-playback";
 import {
@@ -199,6 +203,13 @@ export const usePlayerStore = create<PlayerStore>()(
           playerState: "buffering",
         });
         onUserSelectTrack(track, startAt);
+
+        if (
+          typeof document !== "undefined" &&
+          document.visibilityState === "hidden"
+        ) {
+          window.setTimeout(() => void startBackgroundAudioBridge(), 400);
+        }
       },
 
       selectTrack: (track, queue) => {
@@ -274,6 +285,7 @@ export const usePlayerStore = create<PlayerStore>()(
 
       pause: () => {
         markUserPause();
+        stopBackgroundAudioBridge();
         if (playerController.isReady()) {
           setSuppressYtEvents(220);
           playerController.pause();
@@ -284,11 +296,21 @@ export const usePlayerStore = create<PlayerStore>()(
       resume: () => {
         if (!get().currentTrack) return;
         clearUserPause();
+        set({ isPlaying: true, playerState: "playing" });
+
+        const hidden =
+          typeof document !== "undefined" &&
+          document.visibilityState === "hidden";
+
+        if (hidden) {
+          void startBackgroundAudioBridge();
+          return;
+        }
+
         if (playerController.isReady()) {
           setSuppressYtEvents(220);
           playerController.play();
         }
-        set({ isPlaying: true, playerState: "playing" });
       },
 
       togglePlay: () => {

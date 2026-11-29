@@ -34,7 +34,7 @@ export function MiniPlayer() {
   return (
     <div
       className={cn(
-        "fixed inset-x-0 z-50 border-0 bg-transparent p-2 md:bottom-2",
+        "music-mini-player-shell fixed inset-x-0 z-50 border-0 p-2 md:bottom-2",
         hasMobileFooter
           ? "bottom-[calc(var(--mobile-footer)+env(safe-area-inset-bottom))]"
           : "bottom-0 player-safe-bottom",

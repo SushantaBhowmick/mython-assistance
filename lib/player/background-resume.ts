@@ -1,4 +1,6 @@
 import { persistMediaSessionSnapshot } from "@/lib/media-session";
+import { isBackgroundAudioBridgeActive } from "@/lib/player/background-audio-bridge";
+import { setSuppressYtEvents } from "@/lib/player/engine-sync";
 import { playerController } from "@/lib/player/player-controller";
 import { YT_PLAYER_STATE } from "@/lib/player/youtube-types";
 import { usePlayerStore } from "@/store/player-store";
@@ -22,10 +24,13 @@ function currentEngineTime() {
 
 /** Reload the iframe at the current position after Android suspends it. */
 export function forceBackgroundResume() {
+  if (isBackgroundAudioBridgeActive()) return;
+
   const { currentTrack, isPlaying, isReady } = usePlayerStore.getState();
   if (!currentTrack || !isPlaying || !isReady || !playerController.isReady()) return;
 
   const startAt = currentEngineTime();
+  setSuppressYtEvents(800);
   playerController.loadVideo(currentTrack.videoId, startAt);
   playerController.play();
   stalledTicks = 0;
@@ -35,6 +40,7 @@ export function forceBackgroundResume() {
 }
 
 export function nudgeBackgroundPlayback() {
+  if (isBackgroundAudioBridgeActive()) return;
   if (!playerController.isReady()) return;
 
   const ytState = playerController.getPlayerState();
@@ -48,7 +54,7 @@ export function nudgeBackgroundPlayback() {
 
   stalledTicks += 1;
 
-  if (hidden && stalledTicks >= 2) {
+  if (hidden && stalledTicks >= 6) {
     forceBackgroundResume();
     return;
   }

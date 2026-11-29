@@ -236,12 +236,25 @@ html {
   filter: brightness(0.95);
 }
 
+.music-theme .music-mini-player-shell {
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    oklch(0.08 0.02 280 / 0.45) 35%,
+    oklch(0.06 0.02 280 / 0.85) 100%
+  );
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
 .music-theme .music-mini-bar {
-  border-color: color-mix(in oklch, var(--music-accent) 40%, var(--border));
+  border-color: color-mix(in oklch, var(--music-accent) 45%, var(--border));
+  background: color-mix(in oklch, var(--card) 92%, oklch(0.12 0.02 280 / 0.6));
   box-shadow:
-    0 0 0 1px color-mix(in oklch, var(--music-accent) 18%, transparent),
-    0 12px 32px oklch(0.05 0 0 / 0.55),
-    0 4px 14px oklch(0 0 0 / 0.35);
+    0 0 0 1px color-mix(in oklch, var(--music-accent) 22%, transparent),
+    0 0 28px color-mix(in oklch, var(--music-accent) 12%, transparent),
+    0 16px 40px oklch(0.02 0 0 / 0.65),
+    0 6px 18px oklch(0 0 0 / 0.4);
 }
 
 .music-theme .music-mini-bar .size-11 {

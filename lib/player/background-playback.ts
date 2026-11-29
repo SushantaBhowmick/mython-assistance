@@ -7,6 +7,7 @@ import {
   updateMediaSessionPlaybackState,
 } from "@/lib/media-session";
 import { startAudioKeepalive, stopAudioKeepalive } from "@/lib/player/audio-keepalive";
+import { isBackgroundAudioBridgeActive } from "@/lib/player/background-audio-bridge";
 import { setSuppressYtEvents } from "@/lib/player/engine-sync";
 import { acquirePlaybackLock, releasePlaybackLock } from "@/lib/player/playback-lock";
 import { playerController } from "@/lib/player/player-controller";
@@ -92,6 +93,11 @@ export function forceBackgroundResume() {
 }
 
 function nudgeEngine() {
+  if (isBackgroundAudioBridgeActive()) {
+    stalledTicks = 0;
+    return;
+  }
+
   const { isPlaying, isReady } = usePlayerStore.getState();
   if (!isPlaying || !isReady || !playerController.isReady()) return;
 
@@ -103,7 +109,7 @@ function nudgeEngine() {
 
   stalledTicks += 1;
 
-  if (isDocumentHidden() && stalledTicks >= 2) {
+  if (isDocumentHidden() && stalledTicks >= 8) {
     forceBackgroundResume();
     return;
   }
@@ -161,19 +167,4 @@ function stopBackgroundMonitor() {
   backgroundTimer = null;
 }
 
-export function handleVisibilityChange() {
-  const { currentTrack, isPlaying, isReady } = usePlayerStore.getState();
-  if (!currentTrack || !isReady || !playerController.isReady()) return;
-
-  if (document.visibilityState === "hidden" && isPlaying) {
-    startAudioKeepalive();
-    snapshotMediaSession();
-    forceBackgroundResume();
-    return;
-  }
-
-  if (document.visibilityState === "visible" && isPlaying) {
-    forceBackgroundResume();
-    void acquireWakeLock();
-  }
-}
+export { onDocumentVisibilityChange as handleVisibilityChange } from "@/lib/player/visibility-playback";
