@@ -7,13 +7,15 @@ import {
   Pause,
   Play,
   Repeat,
+  RotateCcw,
+  RotateCw,
   Share2,
   Shuffle,
   SkipBack,
   SkipForward,
 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getRelatedLimit, useNetworkTier } from "@/lib/music/use-network-tier";
 import { toast } from "sonner";
 
@@ -54,8 +56,12 @@ export function MusicNowPlayingScreen() {
   const next = usePlayerStore((s) => s.next);
   const seekTo = usePlayerStore((s) => s.seekTo);
   const selectTrack = usePlayerStore((s) => s.selectTrack);
+  const skipBy = usePlayerStore((s) => s.skipBy);
+  const setQueue = usePlayerStore((s) => s.setQueue);
 
   const [tab, setTab] = useState<"upnext" | "related">("upnext");
+  const [scrubTime, setScrubTime] = useState<number | null>(null);
+  const queueHydratedFor = useRef<string | null>(null);
   const [queueFilter, setQueueFilter] = useState<QueueFilter>("all");
   const [related, setRelated] = useState<RecommendationItem[]>([]);
   const [favorite, setFavorite] = useState(false);
@@ -76,6 +82,33 @@ export function MusicNowPlayingScreen() {
   useEffect(() => {
     void loadRelated();
   }, [loadRelated]);
+
+  useEffect(() => {
+    if (!currentTrack || related.length === 0) return;
+    if (queueHydratedFor.current === currentTrack.videoId) return;
+
+    const existing = usePlayerStore.getState().queue;
+    if (existing.length > 1) {
+      queueHydratedFor.current = currentTrack.videoId;
+      return;
+    }
+
+    const merged = buildSmartPlaybackQueue(
+      currentTrack,
+      [
+        currentTrack,
+        ...related.map((item) => item.track),
+        ...existing.filter((t) => t.videoId !== currentTrack.videoId),
+      ],
+      { diversify: true },
+    );
+    setQueue(merged);
+    queueHydratedFor.current = currentTrack.videoId;
+  }, [currentTrack, related, setQueue]);
+
+  useEffect(() => {
+    queueHydratedFor.current = null;
+  }, [currentTrack?.videoId]);
 
   useEffect(() => {
     void getFavorites()
@@ -121,6 +154,7 @@ export function MusicNowPlayingScreen() {
   }
 
   const progressMax = duration > 0 ? duration : Math.max(currentTime, 1);
+  const sliderTime = scrubTime ?? currentTime;
 
   return (
     <div className="music-now-playing mx-auto flex max-w-lg flex-col gap-5 pb-10">
@@ -230,18 +264,23 @@ export function MusicNowPlayingScreen() {
         </Button>
       </div>
 
-      <div className="space-y-2 px-1">
+      <div className="relative z-40 space-y-2 px-1">
         <div className="flex items-center gap-2 text-xs tabular-nums text-muted-foreground">
-          <span>{formatPlayerTime(currentTime)}</span>
+          <span className="w-10 text-right">{formatPlayerTime(sliderTime)}</span>
           <Slider
-            value={[duration > 0 ? currentTime : 0]}
+            value={[Math.min(sliderTime, progressMax)]}
             min={0}
             max={progressMax}
-            step={1}
-            onValueCommit={(v) => seekTo(v[0] ?? 0)}
-            className="flex-1"
+            step={0.25}
+            aria-label="Seek"
+            onValueChange={(v) => setScrubTime(v[0] ?? 0)}
+            onValueCommit={(v) => {
+              seekTo(v[0] ?? 0);
+              setScrubTime(null);
+            }}
+            className="music-seek-slider flex-1 py-3"
           />
-          <span>{formatPlayerTime(duration)}</span>
+          <span className="w-10">{formatPlayerTime(duration)}</span>
         </div>
         <div className="flex items-center justify-center gap-3 sm:gap-5">
           <Button
@@ -253,6 +292,16 @@ export function MusicNowPlayingScreen() {
             aria-pressed={shuffleEnabled}
           >
             <Shuffle className="size-4" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="rounded-full"
+            onClick={() => skipBy(-10)}
+            aria-label="Back 10 seconds"
+          >
+            <RotateCcw className="size-4" />
           </Button>
           <Button type="button" variant="ghost" size="icon" className="rounded-full" onClick={previous}>
             <SkipBack className="size-5" />
@@ -267,6 +316,16 @@ export function MusicNowPlayingScreen() {
           </Button>
           <Button type="button" variant="ghost" size="icon" className="rounded-full" onClick={next}>
             <SkipForward className="size-5" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="rounded-full"
+            onClick={() => skipBy(10)}
+            aria-label="Forward 10 seconds"
+          >
+            <RotateCw className="size-4" />
           </Button>
           <Button
             type="button"

@@ -237,7 +237,27 @@ html {
 }
 
 .music-theme .music-mini-bar {
-  border-color: color-mix(in oklch, var(--music-accent) 35%, var(--border));
+  border-color: color-mix(in oklch, var(--music-accent) 40%, var(--border));
+  box-shadow:
+    0 0 0 1px color-mix(in oklch, var(--music-accent) 18%, transparent),
+    0 12px 32px oklch(0.05 0 0 / 0.55),
+    0 4px 14px oklch(0 0 0 / 0.35);
+}
+
+.music-theme .music-mini-bar .size-11 {
+  box-shadow: 0 4px 12px oklch(0 0 0 / 0.35);
+}
+
+.music-theme .music-seek-slider [data-slot="slider-thumb"] {
+  width: 1rem;
+  height: 1rem;
+  border-width: 2px;
+  border-color: var(--music-accent);
+  box-shadow: 0 0 0 4px oklch(0.9 0.19 115 / 0.25);
+}
+
+.music-theme .music-seek-slider [data-slot="slider-track"] {
+  height: 0.35rem;
 }
 
 .music-now-playing {

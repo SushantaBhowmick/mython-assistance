@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 
+import { setSuppressYtEvents } from "@/lib/player/engine-sync";
 import { onUserSelectTrack } from "@/lib/player/immediate-playback";
 import {
   afterViewModeShellLayout,
@@ -273,12 +274,20 @@ export const usePlayerStore = create<PlayerStore>()(
 
       pause: () => {
         markUserPause();
+        if (playerController.isReady()) {
+          setSuppressYtEvents(220);
+          playerController.pause();
+        }
         set({ isPlaying: false, playerState: "paused" });
       },
 
       resume: () => {
         if (!get().currentTrack) return;
         clearUserPause();
+        if (playerController.isReady()) {
+          setSuppressYtEvents(220);
+          playerController.play();
+        }
         set({ isPlaying: true, playerState: "playing" });
       },
 
@@ -292,11 +301,15 @@ export const usePlayerStore = create<PlayerStore>()(
       },
 
       seekTo: (seconds) => {
-        const { duration } = get();
+        const { duration, isPlaying } = get();
         const clamped = clampTime(seconds, duration);
 
         if (playerController.isReady()) {
+          setSuppressYtEvents(400);
           playerController.seekTo(clamped);
+          if (isPlaying) {
+            requestAnimationFrame(() => playerController.play());
+          }
         }
 
         set({ currentTime: clamped, lastKnownTime: clamped });
@@ -340,17 +353,29 @@ export const usePlayerStore = create<PlayerStore>()(
       setReady: (isReady) => set({ isReady }),
 
       next: () => {
-        const { queue, currentIndex } = get();
-        if (queue.length === 0) return;
+        let { queue, currentIndex, currentTrack } = get();
+        if (!currentTrack) return;
+
+        if (queue.length === 0) {
+          queue = [currentTrack];
+          currentIndex = 0;
+          set({ queue, currentIndex });
+        }
 
         const nextIndex = (currentIndex + 1) % queue.length;
-        get().playTrack(queue[nextIndex], queue, 0);
+        get().playTrack(queue[nextIndex]!, queue, 0);
       },
 
       previous: () => {
-        const { queue, currentIndex, currentTime } = get();
+        let { queue, currentIndex, currentTime, currentTrack } = get();
 
-        if (queue.length === 0) return;
+        if (!currentTrack) return;
+
+        if (queue.length === 0) {
+          queue = [currentTrack];
+          currentIndex = 0;
+          set({ queue, currentIndex });
+        }
 
         if (currentTime > 3) {
           get().seekTo(0);
