@@ -20,11 +20,13 @@ import {
   getRecommendations,
 } from "@/lib/music/api-client";
 import { buildHomePlaybackQueue } from "@/lib/music/playback-queue";
+import { getRecommendationLimit, useNetworkTier } from "@/lib/music/use-network-tier";
 import { usePlayerStore } from "@/store/player-store";
 import type { MusicTrack, PlaylistSummary, RecommendationItem } from "@/types/music";
 
 export function MusicHomeDiscovery() {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const networkTier = useNetworkTier();
   const [initialLoading, setInitialLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,12 +61,12 @@ export function MusicHomeDiscovery() {
       getFavorites(),
       getPlaylists(),
       getRecommendations({
-        limit: 20,
+        limit: getRecommendationLimit(networkTier),
         exclude: excludeVideoId,
         seedChannel: usePlayerStore.getState().currentTrack?.channelTitle,
         seedTitle: usePlayerStore.getState().currentTrack?.title,
       }),
-      getDiscoveries(20),
+      getDiscoveries(networkTier === "slow" ? 12 : 20),
     ]);
 
     let sawDegraded = false;
@@ -112,7 +114,7 @@ export function MusicHomeDiscovery() {
     hasLoadedRef.current = true;
     setInitialLoading(false);
     setRefreshing(false);
-  }, []);
+  }, [networkTier]);
 
   useEffect(() => {
     void loadHome();
@@ -122,14 +124,19 @@ export function MusicHomeDiscovery() {
     if (!hasLoadedRef.current) return;
 
     getRecommendations({
-      limit: 20,
+      limit: getRecommendationLimit(networkTier),
       exclude: currentTrack?.videoId,
       seedChannel: currentTrack?.channelTitle,
       seedTitle: currentTrack?.title,
     })
       .then((res) => setRecommendations(res.items))
       .catch(() => undefined);
-  }, [currentTrack?.videoId, currentTrack?.channelTitle, currentTrack?.title]);
+  }, [
+    currentTrack?.videoId,
+    currentTrack?.channelTitle,
+    currentTrack?.title,
+    networkTier,
+  ]);
 
   const hasLocalData =
     recent.length > 0 ||

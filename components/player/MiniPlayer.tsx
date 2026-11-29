@@ -42,7 +42,11 @@ export function MiniPlayer() {
       <div className="mx-auto max-w-6xl px-3 py-2 md:px-4">
         <div className="music-mini-bar flex items-center gap-2 rounded-2xl border bg-card/95 px-3 py-2 shadow-xl backdrop-blur-md">
           <Link href="/music/now-playing" className="relative size-11 shrink-0 overflow-hidden rounded-lg">
-            <TrackThumbnail src={currentTrack.thumbnailUrl} alt={currentTrack.title} />
+            <TrackThumbnail
+              src={currentTrack.thumbnailUrl}
+              videoId={currentTrack.videoId}
+              alt={currentTrack.title}
+            />
           </Link>
 
           <Link href="/music/now-playing" className="min-w-0 flex-1">

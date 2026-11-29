@@ -33,9 +33,13 @@ interface YouTubeVideosResponse {
 }
 
 function getThumbnail(item: YouTubeSearchItem): string {
+  const videoId = item.id.videoId;
+  if (videoId) {
+    return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+  }
   return (
-    item.snippet.thumbnails.medium?.url ??
     item.snippet.thumbnails.high?.url ??
+    item.snippet.thumbnails.medium?.url ??
     item.snippet.thumbnails.default?.url ??
     ""
   );

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { getRelatedLimit, useNetworkTier } from "@/lib/music/use-network-tier";
 import { toast } from "sonner";
 
 import { MusicTrackCard } from "@/components/music/MusicTrackCard";
@@ -59,17 +60,18 @@ export function MusicNowPlayingScreen() {
   const [related, setRelated] = useState<RecommendationItem[]>([]);
   const [favorite, setFavorite] = useState(false);
   const [showQueue, setShowQueue] = useState(true);
+  const networkTier = useNetworkTier();
 
   const loadRelated = useCallback(async () => {
     if (!currentTrack) return;
     const res = await getRecommendations({
-      limit: 25,
+      limit: getRelatedLimit(networkTier),
       exclude: currentTrack.videoId,
       seedChannel: currentTrack.channelTitle,
       seedTitle: currentTrack.title,
     });
     setRelated(res.items);
-  }, [currentTrack]);
+  }, [currentTrack, networkTier]);
 
   useEffect(() => {
     void loadRelated();
@@ -181,8 +183,10 @@ export function MusicNowPlayingScreen() {
         >
           <TrackThumbnail
             src={currentTrack.thumbnailUrl}
+            videoId={currentTrack.videoId}
+            size="hero"
             alt={currentTrack.title}
-            className="h-full w-full object-cover"
+            className="h-full w-full object-contain"
           />
         </div>
       </div>

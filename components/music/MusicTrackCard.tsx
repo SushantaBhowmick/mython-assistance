@@ -116,7 +116,11 @@ export function MusicTrackCard({
           
           className="relative size-14 shrink-0 overflow-hidden rounded-lg"
         >
-          <TrackThumbnail src={track.thumbnailUrl} alt={track.title} />
+          <TrackThumbnail
+            src={track.thumbnailUrl}
+            videoId={track.videoId}
+            alt={track.title}
+          />
           <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
             {playing ? (
               <Pause className="size-5 text-white" />

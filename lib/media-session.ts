@@ -1,4 +1,12 @@
+import { standardListThumbnail, youtubeThumbnailUrl } from "@/lib/music/thumbnails";
 import type { MusicTrack } from "@/types/music";
+
+function artworkForTrack(track: MusicTrack) {
+  return [
+    { src: standardListThumbnail(track.videoId), sizes: "480x360", type: "image/jpeg" as const },
+    { src: youtubeThumbnailUrl(track.videoId, "max"), sizes: "1280x720", type: "image/jpeg" as const },
+  ];
+}
 
 type MediaSessionHandlers = {
   onPlay: () => void;
@@ -81,12 +89,7 @@ export function holdMediaSession(track: MusicTrack) {
     title: track.title,
     artist: track.channelTitle,
     album: "Mython",
-    artwork: track.thumbnailUrl
-      ? [
-          { src: track.thumbnailUrl, sizes: "96x96", type: "image/jpeg" },
-          { src: track.thumbnailUrl, sizes: "512x512", type: "image/jpeg" },
-        ]
-      : [],
+    artwork: artworkForTrack(track),
   });
   navigator.mediaSession.playbackState = "playing";
 }
@@ -110,12 +113,7 @@ export function updateMediaSessionMetadata(track: MusicTrack | null) {
       title: track.title,
       artist: track.channelTitle,
       album: "Mython",
-      artwork: track.thumbnailUrl
-        ? [
-            { src: track.thumbnailUrl, sizes: "96x96", type: "image/jpeg" },
-            { src: track.thumbnailUrl, sizes: "512x512", type: "image/jpeg" },
-          ]
-        : [],
+      artwork: artworkForTrack(track),
     });
   }
 }

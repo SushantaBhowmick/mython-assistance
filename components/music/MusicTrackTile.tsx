@@ -44,7 +44,11 @@ export function MusicTrackTile({
     >
       <div className="relative overflow-hidden rounded-xl border bg-card/50">
         <div className="aspect-square w-full">
-          <TrackThumbnail src={track.thumbnailUrl} alt={track.title} />
+          <TrackThumbnail
+            src={track.thumbnailUrl}
+            videoId={track.videoId}
+            alt={track.title}
+          />
         </div>
         <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
           {playing ? (
