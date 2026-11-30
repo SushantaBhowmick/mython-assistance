@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getAnthropicModel } from "@/lib/ai/config";
+import { anthropicSupportsTemperature, getAnthropicModel } from "@/lib/ai/config";
 import { AiProviderError } from "@/lib/ai/errors";
 import { fetchWithTimeout, readJsonOrThrow } from "@/lib/ai/providers/fetch-json";
 import type { AiTextProvider, ProviderGenerateInput, ProviderGenerateOutput } from "@/lib/ai/types";
@@ -38,6 +38,16 @@ export const anthropicProvider: AiTextProvider = {
         content: m.content,
       }));
 
+    const requestBody: Record<string, unknown> = {
+      model,
+      max_tokens: input.maxTokens,
+      ...(system ? { system } : {}),
+      messages: messages.length > 0 ? messages : [{ role: "user", content: input.prompt }],
+    };
+    if (anthropicSupportsTemperature(model)) {
+      requestBody.temperature = input.temperature;
+    }
+
     const data = await readJsonOrThrow<{
       content?: Array<{ type?: string; text?: string }>;
       usage?: { input_tokens?: number; output_tokens?: number };
@@ -51,13 +61,7 @@ export const anthropicProvider: AiTextProvider = {
             "anthropic-version": "2023-06-01",
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({
-            model,
-            max_tokens: input.maxTokens,
-            temperature: input.temperature,
-            ...(system ? { system } : {}),
-            messages: messages.length > 0 ? messages : [{ role: "user", content: input.prompt }],
-          }),
+          body: JSON.stringify(requestBody),
         },
         input.timeoutMs,
         PROVIDER_ID,

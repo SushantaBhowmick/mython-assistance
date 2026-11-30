@@ -32,7 +32,6 @@ export async function GET(request: Request) {
           where,
           include: applicationInclude,
           orderBy: [{ updatedAt: "desc" }],
-          take: LIST_LIMITS.applications,
         }),
       [],
       "career/applications/list",

@@ -112,7 +112,7 @@ export function AddTransactionDialog({ onCreated }: AddTransactionDialogProps) {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="transaction-amount">Amount</Label>
+            <Label htmlFor="transaction-amount">Amount (INR)</Label>
             <Input
               id="transaction-amount"
               inputMode="decimal"

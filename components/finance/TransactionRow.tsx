@@ -3,6 +3,7 @@
 import { ArrowDownCircle, ArrowUpCircle, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { formatInrSignedAmount } from "@/lib/finance/format";
 import type { TransactionSummary } from "@/modules/finance/types";
 import { cn } from "@/lib/utils";
 
@@ -27,7 +28,7 @@ export function TransactionRow({ transaction, busy, onDelete }: TransactionRowPr
       </div>
       <div className="flex items-center gap-2">
         <p className={cn("text-sm font-semibold", isIncome ? "text-emerald-600" : "text-rose-600")}>
-          {isIncome ? "+" : "-"}${transaction.amount}
+          {formatInrSignedAmount(transaction.amount, isIncome ? "income" : "expense")}
         </p>
         {isIncome ? (
           <ArrowUpCircle className="size-4 text-emerald-600" />

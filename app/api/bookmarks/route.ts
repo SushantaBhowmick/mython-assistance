@@ -25,7 +25,6 @@ export async function GET(request: Request) {
         prisma.bookmark.findMany({
           where,
           orderBy: { updatedAt: "desc" },
-          take: LIST_LIMITS.bookmarks,
         }),
       [],
       "bookmarks/list",

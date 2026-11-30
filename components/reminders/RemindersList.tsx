@@ -29,11 +29,11 @@ export function RemindersList() {
   const [reminders, setReminders] = useState<ReminderSummary[]>([]);
   const [initialLoading, setInitialLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const hasLoadedOnce = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [degraded, setDegraded] = useState(false);
   const [filter, setFilter] = useState<ReminderFilter>("upcoming");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const hasLoadedOnce = useRef(false);
 
   const load = useCallback(async () => {
     if (hasLoadedOnce.current) setRefreshing(true);
@@ -54,7 +54,7 @@ export function RemindersList() {
   }, [filter]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   async function handleComplete(id: string) {

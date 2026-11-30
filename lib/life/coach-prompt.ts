@@ -1,8 +1,11 @@
 import "server-only";
 
-import type { CoachContext } from "@/lib/life/coach";
+import type { AiMessage } from "@/lib/ai/types";
+import type { CoachContext, CoachTurn } from "@/lib/life/coach";
 
 export type CoachMode = "plan" | "conversation" | "practice";
+
+const MAX_TURNS = 16;
 
 function formatRules(mode: CoachMode, channel: "text" | "voice"): string {
   const layout = `
@@ -52,16 +55,25 @@ Human-to-human coach (warm, direct). Use:
 
 function channelNote(channel: "text" | "voice"): string {
   if (channel === "voice") {
-    return `User may have spoken via mic. Prefer short spoken rhythm; avoid long lists (max 3 numbered steps).`;
+    return `User may have spoken via mic. Prefer short spoken rhythm; avoid short lists (max 3 numbered steps).`;
   }
   return `User is typing. Lists and structure are welcome.`;
 }
 
-export function buildCoachPrompt(
+function compressOlderTurns(dropped: CoachTurn[]): string {
+  if (dropped.length === 0) return "";
+  const lines = dropped.slice(-6).map((t) => {
+    const snippet = t.content.replace(/\s+/g, " ").slice(0, 120);
+    return `${t.role}: ${snippet}${t.content.length > 120 ? "…" : ""}`;
+  });
+  return `\n\nEARLIER CONVERSATION (summary — ${dropped.length} older turns omitted):\n${lines.join("\n")}`;
+}
+
+export function buildCoachSystemPrompt(
   context: CoachContext,
-  history: { role: string; content: string }[],
   mode: CoachMode,
   channel: "text" | "voice",
+  olderTurnsNote = "",
 ): string {
   const modeLine =
     mode === "plan"
@@ -75,13 +87,72 @@ ${modeLine}
 ${channelNote(channel)}
 Do not shame. Be specific. Use their context — don't invent goals they don't have.
 
+REAL TIME (authoritative — never guess the clock):
+- User local time is in context.clock (timezone ${context.clock.timezone}).
+- Today is ${context.clock.weekdayName} (${context.clock.localDate}) at ${context.clock.localTime}.
+- Schedule blocks use local wall-clock times (HH:MM) and may be limited to weekdays via schedule.todayBlocks[].weekdays.
+- Compare the user's question to currentBlock / nextBlock and todayBlocks before suggesting "now" or "tonight".
+- If a block does not apply today (wrong weekday), say that clearly and offer the next matching block.
+
+REASONING:
+- Briefly infer what they need (plan, reassurance, correction, or prioritization) from the last user message.
+- Tie advice to clock + schedule + goals + tasksDueToday + remindersNext + courses when relevant.
+- If context is missing, ask one sharp question instead of hallucinating.
+
 ${formatRules(mode, channel)}
+${olderTurnsNote}
 
-Live context JSON:
-${JSON.stringify(context, null, 2)}
+After the live context message, continue the conversation and reply to the latest user message only.`;
+}
 
-Conversation:
-${history.map((m) => `${m.role}: ${m.content}`).join("\n")}
+export function buildCoachMessages(
+  context: CoachContext,
+  history: CoachTurn[],
+  mode: CoachMode,
+  channel: "text" | "voice",
+): AiMessage[] {
+  let turns = history;
+  let olderNote = "";
+  if (history.length > MAX_TURNS) {
+    olderNote = compressOlderTurns(history.slice(0, history.length - MAX_TURNS));
+    turns = history.slice(-MAX_TURNS);
+  }
 
-Reply as ASSISTANT only (markdown formatted as above).`;
+  const system = buildCoachSystemPrompt(context, mode, channel, olderNote);
+  const messages: AiMessage[] = [
+    { role: "system", content: system },
+    {
+      role: "user",
+      content: `Live context snapshot (authoritative JSON — use for time, schedule, tasks, reminders, finance in INR):\n${JSON.stringify(context)}`,
+    },
+    {
+      role: "assistant",
+      content: "Understood. I will use this live context for every reply.",
+    },
+  ];
+
+  for (const turn of turns) {
+    messages.push({
+      role: turn.role === "USER" ? "user" : "assistant",
+      content: turn.content,
+    });
+  }
+
+  return messages;
+}
+
+/** @deprecated Use buildCoachMessages */
+export function buildCoachPrompt(
+  context: CoachContext,
+  history: { role: string; content: string }[],
+  mode: CoachMode,
+  channel: "text" | "voice",
+): string {
+  const turns: CoachTurn[] = history.map((m) => ({
+    role: m.role === "USER" || m.role === "user" ? "USER" : "ASSISTANT",
+    content: m.content,
+  }));
+  return buildCoachMessages(context, turns, mode, channel)
+    .map((m) => `${m.role}: ${m.content}`)
+    .join("\n\n");
 }

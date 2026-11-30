@@ -8,6 +8,7 @@ export type AiErrorCode =
   | "rate_limit"
   | "quota"
   | "auth"
+  | "network_blocked"
   | "provider_outage"
   | "empty_response"
   | "invalid_response"
@@ -61,6 +62,9 @@ function isFallbackEligibleCode(code: AiErrorCode): boolean {
   if (code === "client_error" || code === "invalid_response") {
     return false;
   }
+  if (code === "network_blocked") {
+    return process.env.AI_FALLBACK_ON_NETWORK_BLOCK?.trim().toLowerCase() === "true";
+  }
   if (code === "auth") {
     return true;
   }
@@ -74,6 +78,14 @@ export function classifyHttpFailure(
 ): AiProviderError {
   const snippet = bodySnippet.slice(0, 240);
 
+  if (status === 403 && /network settings|access denied/i.test(bodySnippet)) {
+    return new AiProviderError(
+      provider,
+      "network_blocked",
+      `Network or region blocked (${status}): ${snippet}`,
+      { httpStatus: status },
+    );
+  }
   if (status === 401 || status === 403) {
     return new AiProviderError(provider, "auth", `Authentication failed (${status}): ${snippet}`, {
       httpStatus: status,

@@ -28,12 +28,12 @@ export function ApplicationsList() {
   const [applications, setApplications] = useState<JobApplicationDetail[]>([]);
   const [initialLoading, setInitialLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const hasLoadedOnce = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [degraded, setDegraded] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<typeof filters[number]>("ALL");
+  const hasLoadedOnce = useRef(false);
 
   const load = useCallback(async () => {
     if (hasLoadedOnce.current) setRefreshing(true);

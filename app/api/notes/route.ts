@@ -43,7 +43,6 @@ export async function GET(request: Request) {
         prisma.note.findMany({
           where,
           orderBy: [{ pinned: "desc" }, { updatedAt: "desc" }],
-          take: LIST_LIMITS.notes,
         }),
       [],
       "notes/list",

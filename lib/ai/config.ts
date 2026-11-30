@@ -42,6 +42,17 @@ export function getAnthropicModel(): string {
   return process.env.ANTHROPIC_MODEL?.trim() || "claude-haiku-4-5";
 }
 
+/** Newer Anthropic models reject the legacy `temperature` field on the Messages API. */
+export function anthropicSupportsTemperature(model: string): boolean {
+  const m = model.toLowerCase();
+  return !(
+    m.includes("haiku-5-5") ||
+    m.includes("claude-haiku-5-5") ||
+    m.includes("sonnet-5") ||
+    m.includes("opus-5")
+  );
+}
+
 export function getGeminiModel(): string {
   return process.env.GEMINI_MODEL?.trim() || "gemini-2.0-flash";
 }

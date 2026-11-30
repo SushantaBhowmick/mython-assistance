@@ -1,12 +1,9 @@
 import "server-only";
 
-import {
-  FALLBACK_PROVIDER_ORDER,
-  getDefaultTimeoutMs,
-  getPrimaryProvider,
-  isFallbackEnabled,
-} from "@/lib/ai/config";
+import { getDefaultTimeoutMs, isFallbackEnabled } from "@/lib/ai/config";
+import { getEffectivePrimaryProvider, resolveProviderChain } from "@/lib/ai/resolve-chain";
 import { AiGatewayError, AiProviderError } from "@/lib/ai/errors";
+import { formatProviderErrors, logAiProviderFailure } from "@/lib/ai/log-fallback";
 import { getAiProvider, listConfiguredProviders } from "@/lib/ai/providers";
 import { persistAiInteraction, persistAiInteractionError } from "@/lib/ai/persist";
 import { recordAiFailure, recordAiSuccess } from "@/lib/ai/usage";
@@ -27,7 +24,7 @@ export function getAiStatus() {
   const configured = listConfiguredProviders();
   return {
     configured: configured.length > 0,
-    primary: getPrimaryProvider(),
+    primary: getEffectivePrimaryProvider(),
     fallbackEnabled: isFallbackEnabled(),
     providers: configured,
   };
@@ -74,8 +71,7 @@ export async function aiGenerate(options: AiGenerateOptions): Promise<AiGenerate
         usage: output.usage,
         fellBack: index > 0,
         fallbackFrom: index > 0 ? chain[0] : undefined,
-        fallbackReason:
-          index > 0 ? errors.map((e) => `${e.provider}:${e.error.code}`).join("; ") : undefined,
+        fallbackReason: index > 0 ? formatProviderErrors(errors) : undefined,
       };
 
       recordAiSuccess(options.taskType, result, options.userId);
@@ -95,6 +91,9 @@ export async function aiGenerate(options: AiGenerateOptions): Promise<AiGenerate
       const isLast = index === chain.length - 1;
       const shouldTryFallback =
         !options.skipFallback && isFallbackEnabled() && providerError.fallbackEligible;
+      const nextProvider = !isLast && shouldTryFallback ? chain[index + 1] : undefined;
+
+      logAiProviderFailure(options.taskType, providerId, providerError, nextProvider);
 
       if (isLast || !shouldTryFallback) {
         break;
@@ -102,11 +101,14 @@ export async function aiGenerate(options: AiGenerateOptions): Promise<AiGenerate
     }
   }
 
-  const summary = errors.map((e) => `${e.provider} (${e.error.code})`).join(", ");
+  const summary = errors.map((e) => `${e.provider} (${e.error.code}): ${e.error.message}`).join(" | ");
   const err = new AiGatewayError(
     "all_providers_failed",
     errors.length > 0 ? `All AI providers failed: ${summary}` : "AI generation failed",
   );
+  if (process.env.NODE_ENV === "development") {
+    console.error("[ai/gateway]", err.message);
+  }
   recordAiFailure(
     options.taskType,
     { code: err.code, message: err.message },
@@ -131,27 +133,4 @@ function normalizeMessages(options: AiGenerateOptions): AiMessage[] {
     throw new AiGatewayError("invalid_request", "Either prompt or messages is required");
   }
   return [{ role: "user", content: prompt }];
-}
-
-function resolveProviderChain(options: AiGenerateOptions): AiProviderId[] {
-  const configured = new Set(listConfiguredProviders());
-  const primary = getPrimaryProvider();
-
-  if (options.skipFallback || !isFallbackEnabled()) {
-    return configured.has(primary) ? [primary] : [];
-  }
-
-  const ordered: AiProviderId[] = [];
-  const push = (id: AiProviderId) => {
-    if (configured.has(id) && !ordered.includes(id)) {
-      ordered.push(id);
-    }
-  };
-
-  push(primary);
-  for (const id of FALLBACK_PROVIDER_ORDER) {
-    if (id !== primary) push(id);
-  }
-
-  return ordered;
 }

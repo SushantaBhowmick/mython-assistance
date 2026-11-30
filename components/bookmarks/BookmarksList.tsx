@@ -16,11 +16,11 @@ export function BookmarksList() {
   const [bookmarks, setBookmarks] = useState<BookmarkSummary[]>([]);
   const [initialLoading, setInitialLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const hasLoadedOnce = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [degraded, setDegraded] = useState(false);
   const [q, setQ] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const hasLoadedOnce = useRef(false);
 
   const load = useCallback(async () => {
     if (hasLoadedOnce.current) setRefreshing(true);

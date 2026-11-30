@@ -44,7 +44,6 @@ export async function GET(request: Request) {
           where,
           include: reminderInclude,
           orderBy: { remindAt: "asc" },
-          take: LIST_LIMITS.reminders,
         }),
       [],
       "reminders/list",

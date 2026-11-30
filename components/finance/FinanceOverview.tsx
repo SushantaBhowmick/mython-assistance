@@ -8,6 +8,7 @@ import { TransactionRow } from "@/components/finance/TransactionRow";
 import { EmptyState } from "@/components/music/EmptyState";
 import { Input } from "@/components/ui/input";
 import { deleteTransaction, getFinanceOverview } from "@/lib/finance/api-client";
+import { formatInrAmount } from "@/lib/finance/format";
 import type { FinanceMonthSummary, TransactionSummary } from "@/modules/finance/types";
 import { cn } from "@/lib/utils";
 
@@ -98,15 +99,19 @@ export function FinanceOverview() {
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="rounded-xl border bg-card p-4">
               <p className="text-xs text-muted-foreground">Income</p>
-              <p className="mt-1 text-lg font-semibold text-emerald-600">${summary?.income ?? "0.00"}</p>
+              <p className="mt-1 text-lg font-semibold text-emerald-600">
+                {formatInrAmount(summary?.income ?? "0")}
+              </p>
             </div>
             <div className="rounded-xl border bg-card p-4">
               <p className="text-xs text-muted-foreground">Expense</p>
-              <p className="mt-1 text-lg font-semibold text-rose-600">${summary?.expense ?? "0.00"}</p>
+              <p className="mt-1 text-lg font-semibold text-rose-600">
+                {formatInrAmount(summary?.expense ?? "0")}
+              </p>
             </div>
             <div className="rounded-xl border bg-card p-4">
               <p className="text-xs text-muted-foreground">Net</p>
-              <p className="mt-1 text-lg font-semibold">${summary?.net ?? "0.00"}</p>
+              <p className="mt-1 text-lg font-semibold">{formatInrAmount(summary?.net ?? "0")}</p>
             </div>
           </div>
 

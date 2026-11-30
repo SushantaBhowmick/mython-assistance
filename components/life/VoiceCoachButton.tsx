@@ -142,8 +142,20 @@ export function VoiceCoachButton({
       }
     };
 
-    rec.onerror = () => {
-      toast.error("Could not capture voice — check mic permission");
+    rec.onerror = (event?: unknown) => {
+      const code =
+        event && typeof event === "object" && "error" in event
+          ? String((event as { error?: string }).error)
+          : "unknown";
+      if (code === "aborted" || code === "no-speech") {
+        endListening({ send: false });
+        return;
+      }
+      toast.error(
+        code === "not-allowed"
+          ? "Allow microphone access in browser settings"
+          : "Could not capture voice — try again or type instead",
+      );
       endListening({ send: false });
     };
 
