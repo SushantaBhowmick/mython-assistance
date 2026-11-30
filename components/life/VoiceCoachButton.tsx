@@ -9,6 +9,7 @@ import {
   COACH_MIC_AUTO_SEND_SILENCE_MS,
   type CoachMicMode,
 } from "@/lib/life/coach-voice-types";
+import { stopCoachSpeech } from "@/lib/life/voice-client";
 import { cn } from "@/lib/utils";
 
 type RecInstance = {
@@ -25,6 +26,8 @@ type RecInstance = {
   onerror: (() => void) | null;
   onend: (() => void) | null;
 };
+
+const HOLD_FLUSH_MS = 320;
 
 export function VoiceCoachButton({
   mode = "auto_send",
@@ -50,6 +53,9 @@ export function VoiceCoachButton({
   const silenceTimerRef = useRef<number | null>(null);
   const holdingRef = useRef(false);
   const holdDraftRef = useRef("");
+  const pendingHoldSendRef = useRef(false);
+  const holdFlushTimerRef = useRef<number | null>(null);
+  const holdSendDoneRef = useRef(false);
 
   const clearSilenceTimer = useCallback(() => {
     if (silenceTimerRef.current != null) {
@@ -57,6 +63,48 @@ export function VoiceCoachButton({
       silenceTimerRef.current = null;
     }
   }, []);
+
+  const clearHoldFlushTimer = useCallback(() => {
+    if (holdFlushTimerRef.current != null) {
+      window.clearTimeout(holdFlushTimerRef.current);
+      holdFlushTimerRef.current = null;
+    }
+  }, []);
+
+  const mergeHoldTranscript = useCallback(
+    () => (holdDraftRef.current || draftRef.current).trim(),
+    [],
+  );
+
+  const flushHoldSend = useCallback(() => {
+    if (!pendingHoldSendRef.current || holdSendDoneRef.current) return;
+    clearHoldFlushTimer();
+    holdFlushTimerRef.current = window.setTimeout(() => {
+      if (holdSendDoneRef.current) return;
+      holdSendDoneRef.current = true;
+      pendingHoldSendRef.current = false;
+
+      const text = mergeHoldTranscript();
+      if (process.env.NODE_ENV === "development") {
+        console.debug(
+          "[coach/mic] hold release",
+          text ? `${text.length} chars` : "empty (no speech captured)",
+        );
+      }
+
+      keepListeningRef.current = false;
+      setListening(false);
+      recRef.current = null;
+
+      if (text && onTranscript) {
+        onTranscript(text);
+      }
+      draftRef.current = "";
+      holdDraftRef.current = "";
+      onDraft?.("");
+      holdSendDoneRef.current = false;
+    }, HOLD_FLUSH_MS);
+  }, [clearHoldFlushTimer, mergeHoldTranscript, onDraft, onTranscript]);
 
   const endListening = useCallback(
     (options?: { send?: boolean }) => {
@@ -83,9 +131,10 @@ export function VoiceCoachButton({
     () => () => {
       keepListeningRef.current = false;
       clearSilenceTimer();
+      clearHoldFlushTimer();
       recRef.current?.stop();
     },
-    [clearSilenceTimer],
+    [clearHoldFlushTimer, clearSilenceTimer],
   );
 
   const scheduleAutoSend = useCallback(() => {
@@ -110,15 +159,18 @@ export function VoiceCoachButton({
       return;
     }
 
+    stopCoachSpeech();
     draftRef.current = "";
     holdDraftRef.current = "";
+    holdSendDoneRef.current = false;
+    pendingHoldSendRef.current = false;
     onDraft?.("");
 
     const rec = new SR();
     rec.lang = speechLang;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
-    rec.continuous = mode !== "hold_to_talk" ? true : true;
+    rec.continuous = true;
 
     rec.onresult = (event) => {
       let finals = "";
@@ -130,9 +182,12 @@ export function VoiceCoachButton({
       }
       if (finals) {
         draftRef.current = `${draftRef.current}${draftRef.current ? " " : ""}${finals}`.trim();
-        if (mode === "auto_send") scheduleAutoSend();
       }
       const live = `${draftRef.current}${interim ? (draftRef.current ? " " : "") + interim : ""}`.trim();
+
+      if (mode === "auto_send" && (finals || interim)) {
+        scheduleAutoSend();
+      }
       if (mode === "compose_send") {
         onDraft?.(live);
       }
@@ -147,7 +202,15 @@ export function VoiceCoachButton({
         event && typeof event === "object" && "error" in event
           ? String((event as { error?: string }).error)
           : "unknown";
+
+      if ((code === "no-speech" || code === "aborted") && holdingRef.current) {
+        return;
+      }
       if (code === "aborted" || code === "no-speech") {
+        if (mode === "hold_to_talk" && pendingHoldSendRef.current) {
+          flushHoldSend();
+          return;
+        }
         endListening({ send: false });
         return;
       }
@@ -161,8 +224,12 @@ export function VoiceCoachButton({
 
     rec.onend = () => {
       if (mode === "hold_to_talk") {
-        setListening(false);
-        recRef.current = null;
+        if (pendingHoldSendRef.current) {
+          flushHoldSend();
+        } else {
+          setListening(false);
+          recRef.current = null;
+        }
         return;
       }
 
@@ -188,7 +255,7 @@ export function VoiceCoachButton({
       endListening({ send: false });
       toast.error("Microphone is busy — try again");
     }
-  }, [endListening, mode, onDraft, onTranscript, scheduleAutoSend, speechLang]);
+  }, [clearSilenceTimer, endListening, flushHoldSend, mode, onDraft, scheduleAutoSend, speechLang]);
 
   const toggleTap = useCallback(() => {
     if (mode === "hold_to_talk") return;
@@ -211,6 +278,29 @@ export function VoiceCoachButton({
     startRecognition();
   }, [clearSilenceTimer, listening, mode, onDraft, onTranscript, startRecognition]);
 
+  const releaseHold = useCallback(
+    (target?: EventTarget & { releasePointerCapture?: (id: number) => void }, pointerId?: number) => {
+      if (mode !== "hold_to_talk") return;
+      if (!holdingRef.current && !pendingHoldSendRef.current) return;
+
+      holdingRef.current = false;
+      keepListeningRef.current = false;
+      pendingHoldSendRef.current = true;
+
+      if (target && pointerId != null) {
+        try {
+          target.releasePointerCapture?.(pointerId);
+        } catch {
+          /* ignore */
+        }
+      }
+
+      recRef.current?.stop();
+      flushHoldSend();
+    },
+    [flushHoldSend, mode],
+  );
+
   const onHoldStart = useCallback(
     (e: React.PointerEvent) => {
       if (mode !== "hold_to_talk" || listening || disabled) return;
@@ -223,6 +313,8 @@ export function VoiceCoachButton({
         }
       }
       holdingRef.current = true;
+      holdSendDoneRef.current = false;
+      pendingHoldSendRef.current = false;
       startRecognition();
     },
     [disabled, listening, mode, startRecognition],
@@ -231,23 +323,9 @@ export function VoiceCoachButton({
   const onHoldEnd = useCallback(
     (e: React.PointerEvent) => {
       if (mode !== "hold_to_talk" || !holdingRef.current) return;
-      holdingRef.current = false;
-      keepListeningRef.current = false;
-      const text = (holdDraftRef.current || draftRef.current).trim();
-      try {
-        e.currentTarget.releasePointerCapture(e.pointerId);
-      } catch {
-        /* ignore */
-      }
-      recRef.current?.stop();
-      if (text && onTranscript) {
-        onTranscript(text);
-        draftRef.current = "";
-        holdDraftRef.current = "";
-        onDraft?.("");
-      }
+      releaseHold(e.currentTarget, e.pointerId);
     },
-    [mode, onDraft, onTranscript],
+    [mode, releaseHold],
   );
 
   const holdMode = mode === "hold_to_talk";
@@ -273,8 +351,15 @@ export function VoiceCoachButton({
         onClick={holdMode ? undefined : toggleTap}
         onPointerDown={holdMode ? (e) => onHoldStart(e) : undefined}
         onPointerUp={holdMode ? (e) => onHoldEnd(e) : undefined}
+        onPointerLeave={holdMode ? (e) => onHoldEnd(e) : undefined}
         onPointerCancel={holdMode ? (e) => onHoldEnd(e) : undefined}
-        onLostPointerCapture={holdMode ? () => { holdingRef.current = false; keepListeningRef.current = false; recRef.current?.stop(); } : undefined}
+        onLostPointerCapture={
+          holdMode
+            ? () => {
+                releaseHold();
+              }
+            : undefined
+        }
         onContextMenu={(e) => holdMode && e.preventDefault()}
         disabled={disabled}
         title={
@@ -283,7 +368,7 @@ export function VoiceCoachButton({
             : listening
               ? mode === "compose_send"
                 ? "Stop — review text, then Send"
-                : "Stop (or wait for auto-send after a pause)"
+                : `Stop (or wait ${COACH_MIC_AUTO_SEND_SILENCE_MS / 1000}s silence to auto-send)`
               : "Start voice input"
         }
         aria-pressed={listening}

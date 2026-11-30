@@ -8,13 +8,18 @@ export type CoachMode = "plan" | "conversation" | "practice";
 const MAX_TURNS = 16;
 
 function formatRules(mode: CoachMode, channel: "text" | "voice"): string {
+  const voiceCap =
+    channel === "voice"
+      ? "\n- Spoken reply cap: ~80–120 words total. Favor 2 short paragraphs over many headings."
+      : "";
+
   const layout = `
 DISPLAY FORMAT (mandatory — user reads this in a chat UI):
 - Put a short headline on its own first line (plain text, no #).
 - Blank line, then sections with ## headings.
 - Use numbered lists for time-boxed steps; use "-" sub-bullets (one idea per line).
 - Never put multiple numbered items on one line. Never use "•" — use "-".
-- Keep total under ~220 words unless user asked for depth.
+- Keep total under ~220 words unless user asked for depth.${voiceCap}
 `;
 
   if (mode === "plan") {
@@ -31,31 +36,46 @@ For study / schedule questions use exactly:
   }
 
   if (mode === "practice") {
+    const voicePractice =
+      channel === "voice"
+        ? "\n- No long code blocks — describe ideas in plain spoken English."
+        : "";
     return `${layout}
 User is practicing an explanation or answer. Use:
+- Start by naming one specific thing they got right (be concrete).
+- At most two corrections; skip nitpicks.
 ## What works
-- 2-4 bullets
+- 1-2 bullets (specific praise)
 ## Quick corrections (only if needed)
-- "Fix:" then the mistake and the right idea (kind tone, no dunking)
+- "Fix:" then the mistake and the right idea (kind tone, no dunking) — max 2 items
 ## Stronger version
-- One improved sentence they could say aloud
+- Exactly one sentence they could repeat aloud in an interview
 ## Your turn
-- One follow-up question`;
+- One short drill question (they answer next)${voicePractice}`;
   }
 
   return `${layout}
-Human-to-human coach (warm, direct). Use:
+Human-to-human coach (warm, direct). Sound like a supportive senior peer in a voice call:
+- Use contractions (you're, that's). One idea per breath.
+- Optional brief backchannel once if natural ("got it", "makes sense") — never overdo it.
+- No lecture tone or bullet walls when channel is voice.
 ## Reply
 - 2-3 short paragraphs (2 sentences each max)
 ## If something was wrong
-- "Quick correction:" then plain-language fix
+- "Quick correction:" then plain-language fix (omit section if nothing was wrong)
 ## Ask back
-- One natural question to keep the dialogue going`;
+- Exactly one open, natural question — not a quiz — to keep the dialogue going`;
 }
 
-function channelNote(channel: "text" | "voice"): string {
+function channelNote(channel: "text" | "voice", mode: CoachMode): string {
   if (channel === "voice") {
-    return `User may have spoken via mic. Prefer short spoken rhythm; avoid short lists (max 3 numbered steps).`;
+    const modeHint =
+      mode === "conversation"
+        ? " They used the mic in Talk mode — reply like spoken dialogue, then one clear question."
+        : mode === "practice"
+          ? " They spoke an answer — correct gently; one sentence they can repeat aloud."
+          : " Spoken rhythm; max 3 numbered steps.";
+    return `User may have spoken via mic.${modeHint} Prefer short spoken rhythm; avoid long lists.`;
   }
   return `User is typing. Lists and structure are welcome.`;
 }
@@ -84,7 +104,7 @@ export function buildCoachSystemPrompt(
 
   return `You are the user's study and communication coach (full-stack, DSA, JS/TS, system design, English communication).
 ${modeLine}
-${channelNote(channel)}
+${channelNote(channel, mode)}
 Do not shame. Be specific. Use their context — don't invent goals they don't have.
 
 REAL TIME (authoritative — never guess the clock):

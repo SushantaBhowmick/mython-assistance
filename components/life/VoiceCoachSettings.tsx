@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import {
+  COACH_MIC_AUTO_SEND_SILENCE_MS,
   COACH_SPEECH_VOICE_STYLES,
   COACH_VOICE_STYLE_LABELS,
   normalizeCoachSpeechVoiceStyle,
@@ -28,7 +29,7 @@ const MIC_MODE_OPTIONS: { value: CoachMicMode; label: string; hint: string }[] =
   {
     value: "auto_send",
     label: "Tap to talk (default)",
-    hint: "Longer pause tolerance, then sends automatically",
+    hint: `Sends automatically after ${COACH_MIC_AUTO_SEND_SILENCE_MS / 1000}s of silence`,
   },
   {
     value: "compose_send",

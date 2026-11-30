@@ -580,7 +580,7 @@ export function CoachChat() {
                 ? "Listening… text appears below — tap the square, then Send."
                 : voicePrefs?.coachMicMode === "hold_to_talk"
                   ? "Hold the mic while you speak, release to send."
-                  : "Listening… short pauses are OK (~3s), then it sends. Tap square to stop."}
+                  : "Listening… pauses up to ~5s are OK, then it sends. Tap square to stop."}
             </p>
           )}
           <Textarea
@@ -621,7 +621,8 @@ export function CoachChat() {
                 speechLang={voicePrefs?.coachSpeechLang ?? "en-IN"}
                 onListeningChange={setMicListening}
                 onDraft={
-                  (voicePrefs?.coachMicMode ?? "auto_send") === "compose_send"
+                  (voicePrefs?.coachMicMode ?? "auto_send") === "compose_send" ||
+                  (voicePrefs?.coachMicMode ?? "auto_send") === "hold_to_talk"
                     ? setInput
                     : undefined
                 }

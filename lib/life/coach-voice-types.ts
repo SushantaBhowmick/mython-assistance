@@ -40,4 +40,4 @@ export function normalizeCoachSpeechVoiceStyle(raw: string | null | undefined): 
 }
 
 /** Pause before auto-send in tap-to-talk mode (beginners need time to think). */
-export const COACH_MIC_AUTO_SEND_SILENCE_MS = 2_800;
+export const COACH_MIC_AUTO_SEND_SILENCE_MS = 5_000;

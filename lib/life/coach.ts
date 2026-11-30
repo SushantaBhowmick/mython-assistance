@@ -305,8 +305,10 @@ export type CoachReplyMeta = {
   fallbackReason?: string;
 };
 
-function coachTemperature(mode: CoachMode) {
-  return mode === "conversation" ? 0.7 : 0.55;
+function coachTemperature(mode: CoachMode, channel: "text" | "voice") {
+  if (mode === "conversation" && channel === "voice") return 0.75;
+  if (mode === "conversation") return 0.7;
+  return 0.55;
 }
 
 async function prepareCoachAiMessages(
@@ -335,13 +337,13 @@ async function generateCoachReply(
     userId,
     messages,
     maxTokens: 1100,
-    temperature: coachTemperature(mode),
+    temperature: coachTemperature(mode, channel),
   });
 
   const reply = normalizeCoachMarkdown(result.text);
   return {
     reply,
-    speakText: speakTextFromCoachReply(reply),
+    speakText: speakTextFromCoachReply(reply, mode),
     provider: result.provider,
     model: result.model,
     latencyMs: result.latencyMs,
@@ -368,7 +370,7 @@ export async function generateCoachReplyStream(
       userId,
       messages,
       maxTokens: 1100,
-      temperature: coachTemperature(mode),
+      temperature: coachTemperature(mode, channel),
     },
     onToken,
   );
@@ -376,7 +378,7 @@ export async function generateCoachReplyStream(
   const reply = normalizeCoachMarkdown(result.text);
   return {
     reply,
-    speakText: speakTextFromCoachReply(reply),
+    speakText: speakTextFromCoachReply(reply, mode),
     provider: result.provider,
     model: result.model,
     latencyMs: result.latencyMs,

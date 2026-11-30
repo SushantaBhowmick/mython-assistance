@@ -126,19 +126,48 @@ export function stopCoachSpeech() {
   window.speechSynthesis.cancel();
 }
 
+const SPEAK_PART_SPLIT = "\n---\n";
+
+function speakOnePart(
+  text: string,
+  settings: CoachVoiceSettings,
+  rateMultiplier = 1,
+) {
+  const style = settings.voiceStyle ?? "default";
+  const utter = new SpeechSynthesisUtterance(text.slice(0, 1200));
+  utter.lang = settings.lang;
+  utter.rate = speechRateForStyle(settings.rate, style) * rateMultiplier;
+  utter.pitch = speechPitchForStyle(style);
+  const voice = pickCoachVoice(settings.lang, style);
+  if (voice) utter.voice = voice;
+  window.speechSynthesis.speak(utter);
+}
+
 export function speakCoachReply(text: string, settings: CoachVoiceSettings) {
   if (!settings.autoSpeak || typeof window === "undefined" || !window.speechSynthesis) {
     return;
   }
   stopCoachSpeech();
+  const parts = text.split(SPEAK_PART_SPLIT).map((p) => p.trim()).filter(Boolean);
+  if (parts.length <= 1) {
+    speakOnePart(text, settings);
+    return;
+  }
+
+  const [main, question, ...rest] = parts;
   const style = settings.voiceStyle ?? "default";
-  const utter = new SpeechSynthesisUtterance(text.slice(0, 2000));
-  utter.lang = settings.lang;
-  utter.rate = speechRateForStyle(settings.rate, style);
-  utter.pitch = speechPitchForStyle(style);
   const voice = pickCoachVoice(settings.lang, style);
-  if (voice) utter.voice = voice;
-  window.speechSynthesis.speak(utter);
+  const queue = [main, question, ...rest].filter(Boolean) as string[];
+
+  queue.forEach((chunk, index) => {
+    const utter = new SpeechSynthesisUtterance(chunk.slice(0, 1200));
+    utter.lang = settings.lang;
+    const baseRate = speechRateForStyle(settings.rate, style);
+    utter.rate = index === 0 ? baseRate : Math.max(0.85, baseRate * 0.92);
+    utter.pitch = speechPitchForStyle(style);
+    if (voice) utter.voice = voice;
+    window.speechSynthesis.speak(utter);
+  });
 }
 
 export function preloadSpeechVoices() {
