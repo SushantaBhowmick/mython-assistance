@@ -2,7 +2,7 @@ import { CoachChat } from "@/components/life/CoachChat";
 
 export default function LifeCoachPage() {
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-4">
+    <div className="w-full space-y-3">
       <h1 className="text-2xl font-semibold tracking-tight">Study coach</h1>
       <p className="text-sm text-muted-foreground">
         Uses your <strong>timezone</strong>, weekday, and Life OS schedule on every reply.{" "}

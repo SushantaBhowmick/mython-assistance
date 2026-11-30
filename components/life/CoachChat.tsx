@@ -13,7 +13,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { CoachMessage } from "@/components/life/CoachMessage";
@@ -24,6 +24,7 @@ import {
 import { VoiceCoachButton } from "@/components/life/VoiceCoachButton";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { coachSuggestionChips } from "@/lib/life/coach-suggestions";
 import { speakCoachReply, stopCoachSpeech } from "@/lib/life/voice-client";
 import { cn } from "@/lib/utils";
 
@@ -69,11 +70,7 @@ const MODES: {
   },
 ];
 
-const QUICK = [
-  "What should I study in my evening block?",
-  "Quiz me on closures — I'll answer out loud.",
-  "Two Sum with a sorted array — is it binary search?",
-];
+const INPUT_MIN_PX = 42;
 
 export function CoachChat() {
   const [savedSessionId, setSavedSessionId] = useState<string | undefined>();
@@ -125,8 +122,13 @@ export function CoachChat() {
     if (!el) return;
     el.style.height = "auto";
     const next = Math.min(el.scrollHeight, 220);
-    el.style.height = `${Math.max(next, 132)}px`;
+    el.style.height = `${Math.max(next, INPUT_MIN_PX)}px`;
   }, [input]);
+
+  const suggestionChips = useMemo(
+    () => coachSuggestionChips(mode, messages),
+    [mode, messages],
+  );
 
   function toHistory(msgs: Message[]) {
     return msgs.map((m) => ({
@@ -290,7 +292,7 @@ export function CoachChat() {
     const prior = toHistory(messages);
     setInput("");
     if (textareaRef.current) {
-      textareaRef.current.style.height = "132px";
+      textareaRef.current.style.height = `${INPUT_MIN_PX}px`;
     }
     setLoading(true);
     stopCoachSpeech();
@@ -505,25 +507,6 @@ export function CoachChat() {
         </ul>
       )}
 
-      <div className="rounded-xl border bg-muted/15 p-3">
-        <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          Try asking
-        </p>
-        <div className="-mx-1 flex gap-2 overflow-x-auto pb-1 scrollbar-thin">
-          {QUICK.map((q) => (
-            <button
-              key={q}
-              type="button"
-              disabled={busy}
-              onClick={() => void send(q, "text")}
-              className="min-w-[min(100%,16rem)] max-w-[85vw] shrink-0 rounded-lg border border-border/80 bg-background px-3 py-2 text-left text-xs leading-snug shadow-sm transition-colors hover:bg-muted/50 disabled:opacity-50 sm:max-w-xs"
-            >
-              {q}
-            </button>
-          ))}
-        </div>
-      </div>
-
       <div className="flex h-[min(78vh,720px)] min-h-[480px] flex-col rounded-2xl border bg-card/60 shadow-sm">
         <div className="flex items-center justify-between border-b px-3 py-2">
           <span className="text-xs text-muted-foreground">
@@ -541,7 +524,27 @@ export function CoachChat() {
             {autoSpeak ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
           </Button>
         </div>
-        <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+        <div className="flex-1 space-y-4 overflow-y-auto px-3 py-3 sm:px-4">
+          {suggestionChips.length > 0 && (
+            <div className="border-b border-dashed border-border/60 pb-3">
+              <p className="mb-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                {messages.length === 0 ? "Try asking" : "Continue with"}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {suggestionChips.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void send(q, "text")}
+                    className="max-w-full rounded-lg border border-border/70 bg-muted/30 px-2.5 py-1.5 text-left text-xs leading-snug transition-colors hover:bg-muted/60 disabled:opacity-50"
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {messages.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Chats are <strong>not saved</strong> until you click Save chat. Mic behaviour is set under{" "}
@@ -593,14 +596,14 @@ export function CoachChat() {
                 if (!loading && input.trim()) void send(undefined, "text");
               }
             }}
-            rows={5}
+            rows={1}
             placeholder={
               mode === "practice"
                 ? "Type or use mic — longer answers welcome. Enter to send, Shift+Enter for a new line."
                 : "Message your coach… Enter to send, Shift+Enter for new line."
             }
             disabled={busy}
-            className="max-h-[220px] min-h-[132px] resize-none overflow-y-auto text-base leading-relaxed"
+            className="min-h-[42px] max-h-[220px] resize-none overflow-y-auto py-2.5 text-base leading-relaxed"
           />
           <div className="flex flex-wrap items-center justify-end gap-2">
             {process.env.NODE_ENV === "development" && replyMeta?.provider && (

@@ -19,7 +19,8 @@ DISPLAY FORMAT (mandatory — user reads this in a chat UI):
 - Blank line, then sections with ## headings.
 - Use numbered lists for time-boxed steps; use "-" sub-bullets (one idea per line).
 - Never put multiple numbered items on one line. Never use "•" — use "-".
-- Keep total under ~220 words unless user asked for depth.${voiceCap}
+- Keep total under ~220 words unless user asked for depth.
+- Optional: one fitting emoji per ## heading (e.g. 📚 🎯 ✅) — never spam.${voiceCap}
 `;
 
   if (mode === "plan") {
