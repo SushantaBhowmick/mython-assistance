@@ -793,6 +793,7 @@ model UserLifePreferences {
   locationEnabled        Boolean  @default(false) @map("location_enabled")
   manualCity             String?  @map("manual_city")
   newsTopics             String[] @default(["technology", "markets", "cricket"])
+  newsCustomTopics       Json     @default("[]") @map("news_custom_topics")
   weatherEnabled         Boolean  @default(false) @map("weather_enabled")
   aqiEnabled             Boolean  @default(false) @map("aqi_enabled")
   coachAutoSpeak         Boolean  @default(true) @map("coach_auto_speak")

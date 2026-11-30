@@ -30,6 +30,7 @@ export function ServiceCard({ serviceId }: ServiceCardProps) {
         isActive
           ? "hover:border-primary/40 hover:bg-card/90 hover:shadow-lg"
           : "cursor-default opacity-80",
+        serviceId === "news" && isActive && "ring-1 ring-primary/35",
       )}
     >
       <div

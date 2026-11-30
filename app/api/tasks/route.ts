@@ -63,6 +63,7 @@ export async function GET(request: Request) {
         prisma.task.findMany({
           where,
           orderBy: [{ dueAt: "asc" }, { updatedAt: "desc" }],
+          take: 80,
         }),
       [],
       "tasks/list",

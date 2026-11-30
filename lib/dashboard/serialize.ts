@@ -1,15 +1,21 @@
-import { endOfDay, startOfDay, addDays } from "date-fns";
+import { addDays } from "date-fns";
 import { ReminderStatus, TaskStatus } from "@prisma/client";
 
+import {
+  DEFAULT_LIFE_TIMEZONE,
+  dateOnlyFromYmd,
+  formatYmdInTimeZone,
+  getHourInTimeZone,
+  zonedDayBounds,
+} from "@/lib/datetime/timezone";
 import { greetingForLocalHour } from "@/lib/dashboard/greeting";
 import type { DashboardSummary } from "@/modules/dashboard/types";
 import { serializeNoteSummary } from "@/lib/notes/serialize";
 import { isNotesUnlocked } from "@/lib/notes/vault";
 import { serializeReminder, reminderInclude, getEffectiveRemindAt } from "@/lib/reminders/serialize";
 import { serializeTask } from "@/lib/tasks/serialize";
-import { loadTodayCapacity } from "@/lib/life/capacity";
-import { detectScheduleConflicts } from "@/lib/life/calendar-sync";
-import { fetchAqi, fetchNews, fetchWeather, geocodeCity } from "@/lib/life/context";
+import { loadTodayCapacity, type ScheduleBlock } from "@/lib/life/capacity";
+import { detectScheduleConflictsFromBlocks } from "@/lib/life/schedule-conflicts";
 import { serializeRoutine } from "@/lib/life/serialize";
 import { getActiveWorkspace } from "@/lib/life/workspace";
 import { prisma } from "@/lib/prisma/client";
@@ -19,9 +25,10 @@ export type { DashboardSummary };
 
 export async function loadDashboardSummary(userId: string): Promise<DashboardSummary> {
   const now = new Date();
-  const todayStart = startOfDay(now);
-  const todayEnd = endOfDay(now);
-  const weekEnd = endOfDay(addDays(now, 7));
+  const workspace = await getActiveWorkspace(userId);
+  const timeZone = workspace.timezone || DEFAULT_LIFE_TIMEZONE;
+  const { start: todayStart, end: todayEnd } = zonedDayBounds(now, timeZone);
+  const weekEnd = zonedDayBounds(addDays(now, 7), timeZone).end;
   const notesUnlocked = await isNotesUnlocked(userId);
 
   const [
@@ -117,7 +124,8 @@ export async function loadDashboardSummary(userId: string): Promise<DashboardSum
     .filter((r) => new Date(r.effectiveAt) >= now && new Date(r.effectiveAt) <= weekEnd)
     .slice(0, 5);
 
-  const [tasksTodayCount, tasksOverdueCount] = await Promise.all([
+  const [tasksTodayCount, tasksOverdueCount, capacity, nextTaskRow, milestoneRows, routineRows] =
+    await Promise.all([
     prisma.task.count({
       where: {
         userId,
@@ -132,16 +140,7 @@ export async function loadDashboardSummary(userId: string): Promise<DashboardSum
         dueAt: { lt: todayStart },
       },
     }),
-  ]);
-
-  const workspace = await getActiveWorkspace(userId);
-
-  const lifePrefsPromise = prisma.userLifePreferences.findUnique({ where: { userId } });
-
-  const [capacity, conflicts, nextTaskRow, milestoneRows, routineRows, lifePrefs] =
-    await Promise.all([
-      loadTodayCapacity(userId, workspace.id),
-      detectScheduleConflicts(userId, workspace.id, now),
+      loadTodayCapacity(userId, workspace.id, "TARGET", now, timeZone),
       prisma.task.findFirst({
         where: {
           userId,
@@ -164,46 +163,20 @@ export async function loadDashboardSummary(userId: string): Promise<DashboardSum
         where: { userId, workspaceId: workspace.id, active: true },
         include: {
           logs: {
-            where: { date: { gte: new Date(now.toISOString().slice(0, 10)) } },
+            where: { date: { gte: dateOnlyFromYmd(formatYmdInTimeZone(now, timeZone)) } },
             take: 2,
           },
         },
         take: 6,
       }),
-      lifePrefsPromise,
     ]);
 
-  type LifeContext = NonNullable<NonNullable<DashboardSummary["life"]>["context"]>;
-  let context: LifeContext | undefined;
-
-  async function loadLifeContext(): Promise<LifeContext | undefined> {
-    try {
-      if (!lifePrefs?.manualCity) return undefined;
-      if (!lifePrefs.weatherEnabled && !lifePrefs.aqiEnabled && lifePrefs.newsTopics.length === 0) {
-        return undefined;
-      }
-      const geo = await geocodeCity(lifePrefs.manualCity);
-      const [weather, aqi, news] = await Promise.all([
-        lifePrefs.weatherEnabled ? fetchWeather(geo.lat, geo.lon) : Promise.resolve(undefined),
-        lifePrefs.aqiEnabled ? fetchAqi(geo.lat, geo.lon) : Promise.resolve(undefined),
-        lifePrefs.newsTopics.length > 0
-          ? fetchNews(lifePrefs.newsTopics[0] ?? "technology", 5)
-          : Promise.resolve(undefined),
-      ]);
-      return {
-        weather: weather as LifeContext["weather"],
-        aqi: aqi as LifeContext["aqi"],
-        news: news as LifeContext["news"],
-      };
-    } catch {
-      return undefined;
-    }
-  }
-
-  context = await Promise.race([
-    loadLifeContext(),
-    new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 2500)),
-  ]);
+  const conflicts = await detectScheduleConflictsFromBlocks(
+    userId,
+    (capacity.scheduleBlocks ?? []) as ScheduleBlock[],
+    now,
+    timeZone,
+  );
 
   const musicContinue = musicStat
     ? {
@@ -216,7 +189,7 @@ export async function loadDashboardSummary(userId: string): Promise<DashboardSum
     : null;
 
   return {
-    greeting: greetingForLocalHour(now.getHours()),
+    greeting: greetingForLocalHour(getHourInTimeZone(now, timeZone)),
     focus: profile?.dashboardFocus ?? null,
     counts: {
       tasksToday: tasksTodayCount,
@@ -235,6 +208,7 @@ export async function loadDashboardSummary(userId: string): Promise<DashboardSum
     musicContinue,
     life: {
       workspaceId: workspace.id,
+      timezone: timeZone,
       capacity,
       nextTask: nextTaskRow ? serializeTask(nextTaskRow) : null,
       activeMilestones: milestoneRows.map((m) => ({
@@ -245,7 +219,6 @@ export async function loadDashboardSummary(userId: string): Promise<DashboardSum
       })),
       routinesToday: routineRows.map(serializeRoutine),
       calendarConflicts: conflicts,
-      context,
     },
   };
 }

@@ -20,6 +20,7 @@ export interface ScheduleBlockView {
 
 export interface LifeDayCapacity {
   date: string;
+  timeZone?: string;
   plannedMinutes: number;
   taskPlannedMinutes: number;
   schedulePlannedMinutes: number;
@@ -54,6 +55,7 @@ export interface DashboardSummary {
   focus: string | null;
   life?: {
     workspaceId: string;
+    timezone: string;
     capacity: LifeDayCapacity;
     nextTask: TaskSummary | null;
     activeMilestones: Array<{ id: string; title: string; goalTitle: string; dueAt: string | null }>;

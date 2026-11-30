@@ -7,6 +7,7 @@ import {
   Brain,
   ListTodo,
   Music2,
+  Newspaper,
   Plus,
   StickyNote,
   AlertTriangle,
@@ -21,12 +22,21 @@ import { ContinueMusicWidget } from "@/components/dashboard/ContinueMusicWidget"
 import { DashboardLifePanel } from "@/components/life/DashboardLifePanel";
 import { DashboardEnvironmentChips } from "@/components/dashboard/DashboardEnvironmentChips";
 import { DashboardFocus } from "@/components/dashboard/DashboardFocus";
-import { formatDashboardDate, greetingForLocalHour } from "@/lib/dashboard/greeting";
+import { DashboardNewsTeaser } from "@/components/dashboard/DashboardNewsTeaser";
+import { DashboardTodayTaskRow } from "@/components/dashboard/DashboardTodayTaskRow";
+import { greetingForLocalHour } from "@/lib/dashboard/greeting";
+import {
+  DEFAULT_LIFE_TIMEZONE,
+  formatDateInTimeZone,
+  formatTimeInTimeZone,
+  getHourInTimeZone,
+} from "@/lib/datetime/timezone";
 import { CommandPaletteTrigger } from "@/components/shell/CommandPaletteTrigger";
 import { ServiceCard } from "@/components/shell/ServiceCard";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { DashboardSummary } from "@/modules/dashboard/types";
+import type { TaskSummary } from "@/modules/tasks/types";
 import { PERSONAL_SERVICES } from "@/lib/services/registry";
 import { cn } from "@/lib/utils";
 
@@ -70,9 +80,14 @@ function StatCard({
   );
 }
 
+type LifeContextPayload = NonNullable<NonNullable<DashboardSummary["life"]>["context"]>;
+
 export function DashboardHome() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [lifeContext, setLifeContext] = useState<LifeContextPayload | null>(null);
+  const [contextConfigured, setContextConfigured] = useState<boolean | undefined>(undefined);
+  const [dashTasks, setDashTasks] = useState<TaskSummary[]>([]);
 
   async function reload() {
     try {
@@ -98,19 +113,56 @@ export function DashboardHome() {
     reload();
   }, []);
 
+  useEffect(() => {
+    if (!summary) {
+      setDashTasks([]);
+      return;
+    }
+    setDashTasks([...summary.tasksOverdue, ...summary.tasksToday].slice(0, 6));
+  }, [summary]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadContext() {
+      try {
+        const response = await fetch("/api/dashboard/context", { cache: "no-store" });
+        if (!response.ok) return;
+        const data = (await response.json()) as {
+          configured?: boolean;
+          context?: LifeContextPayload;
+        };
+        if (cancelled) return;
+        setContextConfigured(Boolean(data.configured));
+        if (data.context) setLifeContext(data.context);
+      } catch {
+        if (!cancelled) setContextConfigured(false);
+      }
+    }
+
+    void loadContext();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 60_000);
+    const id = window.setInterval(() => setNow(new Date()), 1000);
     return () => window.clearInterval(id);
   }, []);
 
-  const greeting = useMemo(() => greetingForLocalHour(now.getHours()), [now]);
-  const dateLine = useMemo(() => formatDashboardDate(now), [now]);
-  const lifeContext = summary?.life?.context;
-  const envConfigured = !summary?.life
-    ? undefined
-    : Boolean(lifeContext?.weather) || Boolean(lifeContext?.aqi);
+  const lifeTimeZone = summary?.life?.timezone ?? DEFAULT_LIFE_TIMEZONE;
+
+  const greeting = useMemo(
+    () => greetingForLocalHour(getHourInTimeZone(now, lifeTimeZone)),
+    [now, lifeTimeZone],
+  );
+  const dateLine = useMemo(() => formatDateInTimeZone(now, lifeTimeZone), [now, lifeTimeZone]);
+  const clockLine = useMemo(() => formatTimeInTimeZone(now, lifeTimeZone), [now, lifeTimeZone]);
+
+  const envConfigured = contextConfigured;
 
   const serviceIds = PERSONAL_SERVICES.filter((s) => s.id !== "dashboard").map(
     (s) => s.id,
@@ -125,33 +177,51 @@ export function DashboardHome() {
 
   return (
     <div className="space-y-8">
-      <section className="relative overflow-hidden rounded-2xl border bg-card/60 p-6 shadow-sm backdrop-blur-md sm:p-8">
+      <section className="relative overflow-hidden rounded-2xl border bg-card/60 p-5 shadow-sm backdrop-blur-md sm:p-8">
         <div
           className="pointer-events-none absolute inset-0 bg-gradient-to-br from-primary/10 via-transparent to-emerald-500/5"
           aria-hidden
         />
-        <div className="relative flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0 flex-1">
+        <div className="relative space-y-3">
+          <div className="flex items-center justify-between gap-3">
             {loading ? (
-              <Skeleton className="h-9 w-48" />
+              <Skeleton className="h-9 w-40" />
             ) : (
-              <>
-                <h1 className="text-3xl font-semibold tracking-tight">{greeting}</h1>
-                <p className="mt-0.5 text-sm text-muted-foreground">{dateLine}</p>
-              </>
+              <h1 className="min-w-0 truncate text-2xl font-semibold tracking-tight sm:text-3xl">
+                {greeting}
+              </h1>
             )}
-            {!loading && summary && (
-              <DashboardFocus
-                initialFocus={summary.focus}
-                onUpdated={(focus) => setSummary((s) => (s ? { ...s, focus } : s))}
-              />
-            )}
+            <CommandPaletteTrigger compact className="shrink-0" />
           </div>
-          <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:items-end">
+
+          {loading ? (
+            <Skeleton className="h-4 w-56" />
+          ) : (
+            <p className="text-sm leading-snug text-muted-foreground">
+              <span>{dateLine}</span>
+              <span className="mx-1.5 text-muted-foreground/40">·</span>
+              <span className="tabular-nums text-foreground">{clockLine}</span>
+              <span className="mt-0.5 block text-xs sm:mt-0 sm:inline sm:ml-1.5">
+                ({lifeTimeZone.replace("_", " ")})
+              </span>
+            </p>
+          )}
+
+          {!loading && summary && (
+            <DashboardFocus
+              initialFocus={summary.focus}
+              onUpdated={(focus) => setSummary((s) => (s ? { ...s, focus } : s))}
+            />
+          )}
+
+          <div className="pt-0.5">
             {loading ? (
-              <Skeleton className="h-8 w-40 rounded-full" />
+              <Skeleton className="h-8 w-full max-w-xs rounded-full" />
+            ) : envConfigured === undefined ? (
+              <Skeleton className="h-8 w-48 rounded-full" />
             ) : (
               <DashboardEnvironmentChips
+                align="start"
                 weather={
                   lifeContext?.weather as
                     | { temperatureC?: number; weatherCode?: number; precipitation?: number }
@@ -161,13 +231,9 @@ export function DashboardHome() {
                 configured={envConfigured}
               />
             )}
-            <div className="flex justify-end">
-              <CommandPaletteTrigger />
-            </div>
           </div>
-        </div>
 
-        {!loading && (
+          {!loading && (
           <div className="relative mt-5 flex flex-wrap gap-2">
             <Button asChild size="sm" variant="secondary">
               <Link href="/tasks/new">
@@ -193,9 +259,22 @@ export function DashboardHome() {
                 Music
               </Link>
             </Button>
+            <Button
+              asChild
+              size="sm"
+              className="border-primary/50 bg-primary/15 text-primary shadow-sm hover:bg-primary/25"
+            >
+              <Link href="/news">
+                <Newspaper className="size-4" />
+                News
+              </Link>
+            </Button>
           </div>
         )}
+        </div>
       </section>
+
+      {!loading && <DashboardNewsTeaser />}
 
       {!loading && summary?.life && (
         <DashboardLifePanel life={summary.life} onRefresh={() => void reload()} />
@@ -315,12 +394,12 @@ export function DashboardHome() {
         </section>
       )}
 
-      {!loading && summary && (summary.tasksToday.length > 0 || summary.tasksOverdue.length > 0) && (
+      {dashTasks.length > 0 && (
         <section className="space-y-4 rounded-2xl border bg-card/50 p-5 backdrop-blur-sm">
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-sm font-medium uppercase tracking-wider text-muted-foreground">
               <Sparkles className="size-4 text-primary" />
-              Today
+              Due tasks
             </h2>
             <Button asChild variant="ghost" size="sm">
               <Link href="/tasks">
@@ -330,19 +409,40 @@ export function DashboardHome() {
             </Button>
           </div>
           <ul className="space-y-2">
-            {[...summary.tasksOverdue, ...summary.tasksToday].slice(0, 6).map((task) => (
+            {dashTasks.map((task) => (
               <li key={task.id}>
-                <Link
-                  href={`/tasks/${task.id}`}
-                  className="flex items-center justify-between gap-2 rounded-lg border bg-background/60 px-3 py-2 text-sm transition-colors hover:bg-accent/50"
-                >
-                  <span className="truncate font-medium">{task.title}</span>
-                  {task.overdue ? (
-                    <span className="shrink-0 text-xs text-destructive">Overdue</span>
-                  ) : (
-                    <span className="shrink-0 text-xs text-muted-foreground">Today</span>
-                  )}
-                </Link>
+                <DashboardTodayTaskRow
+                  task={task}
+                  onDone={(id) => {
+                    setDashTasks((prev) => prev.filter((t) => t.id !== id));
+                    setSummary((s) =>
+                      s
+                        ? {
+                            ...s,
+                            counts: {
+                              ...s.counts,
+                              tasksToday: Math.max(
+                                0,
+                                s.counts.tasksToday - (task.overdue ? 0 : 1),
+                              ),
+                              tasksOverdue: Math.max(
+                                0,
+                                s.counts.tasksOverdue - (task.overdue ? 1 : 0),
+                              ),
+                            },
+                          }
+                        : s,
+                    );
+                  }}
+                  onRestore={(restored) => {
+                    setDashTasks((prev) =>
+                      [...prev, restored].sort((a, b) => {
+                        if (a.overdue !== b.overdue) return a.overdue ? -1 : 1;
+                        return 0;
+                      }),
+                    );
+                  }}
+                />
               </li>
             ))}
           </ul>

@@ -10,17 +10,24 @@ export function DashboardEnvironmentChips({
   weather,
   aqi,
   configured,
+  align = "start",
 }: {
   weather?: WeatherSnapshot | null;
   aqi?: AqiSnapshot | null;
   /** undefined = hide row; false = prompt settings; true = show data or fallback */
   configured?: boolean;
+  align?: "start" | "end";
 }) {
   if (configured === undefined) return null;
 
   if (!configured) {
     return (
-      <p className="max-w-[14rem] text-right text-xs text-muted-foreground">
+      <p
+        className={cn(
+          "max-w-md text-xs text-muted-foreground",
+          align === "end" ? "text-right" : "text-left",
+        )}
+      >
         <Link href="/settings/life" className="underline underline-offset-2 hover:text-foreground">
           Add city in Life settings
         </Link>{" "}
@@ -39,7 +46,12 @@ export function DashboardEnvironmentChips({
   }
 
   return (
-    <div className="flex flex-wrap justify-end gap-2">
+    <div
+      className={cn(
+        "flex flex-wrap gap-2",
+        align === "end" ? "justify-end" : "justify-start",
+      )}
+    >
       {hasWeather && (
         <div className="inline-flex items-center gap-1.5 rounded-full border bg-background/80 px-3 py-1.5 text-xs shadow-sm">
           <CloudSun className="size-3.5 text-amber-500" aria-hidden />

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, Clock, Target } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, GraduationCap, Sparkles, Target, Upload } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { DayTaskSuggestions } from "@/components/life/DayTaskSuggestions";
@@ -9,9 +9,8 @@ import { ParentNudgeCard } from "@/components/life/ParentNudgeCard";
 import { QuickTimeLog } from "@/components/life/QuickTimeLog";
 import { RoutineQuickToggle } from "@/components/life/RoutineQuickToggle";
 import { StudyLanePanel } from "@/components/life/StudyLanePanel";
+import { formatShortWeekdayInTimeZone } from "@/lib/datetime/timezone";
 import type { DashboardSummary } from "@/modules/dashboard/types";
-
-const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export function DashboardLifePanel({
   life,
@@ -20,8 +19,9 @@ export function DashboardLifePanel({
   life: NonNullable<DashboardSummary["life"]>;
   onRefresh?: () => void;
 }) {
-  const { capacity, nextTask, activeMilestones, routinesToday, calendarConflicts, context } = life;
-  const dayName = DAY_NAMES[new Date().getDay()];
+  const { capacity, nextTask, activeMilestones, routinesToday, calendarConflicts } = life;
+  const timeZone = life.timezone ?? capacity.timeZone ?? "Asia/Kolkata";
+  const dayName = formatShortWeekdayInTimeZone(new Date(), timeZone);
 
   return (
     <section className="space-y-4 rounded-2xl border bg-card/60 p-5 backdrop-blur-sm">
@@ -180,16 +180,40 @@ export function DashboardLifePanel({
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" size="sm" asChild>
-          <Link href="/life/coach">Coach — what to study now?</Link>
-        </Button>
-        <Button variant="secondary" size="sm" asChild>
-          <Link href="/life/plan">Plans & uploads</Link>
-        </Button>
-        <Button variant="secondary" size="sm" asChild>
-          <Link href="/life/study">Study hub</Link>
-        </Button>
+      <div className="grid gap-2 sm:grid-cols-3">
+        <Link
+          href="/life/coach"
+          className="group flex flex-col gap-2 rounded-xl border border-violet-500/25 bg-gradient-to-br from-violet-500/15 to-fuchsia-500/5 p-4 transition hover:border-violet-500/40 hover:shadow-md"
+        >
+          <div className="flex items-center gap-2 text-violet-700 dark:text-violet-300">
+            <Sparkles className="size-5" />
+            <span className="text-sm font-semibold">Voice coach</span>
+          </div>
+          <p className="text-xs text-muted-foreground">Ask what to study now — talk or type.</p>
+          <span className="text-xs font-medium text-violet-600/90 group-hover:underline">Open coach →</span>
+        </Link>
+        <Link
+          href="/life/plan"
+          className="group flex flex-col gap-2 rounded-xl border border-sky-500/25 bg-gradient-to-br from-sky-500/15 to-cyan-500/5 p-4 transition hover:border-sky-500/40 hover:shadow-md"
+        >
+          <div className="flex items-center gap-2 text-sky-700 dark:text-sky-300">
+            <Upload className="size-5" />
+            <span className="text-sm font-semibold">Plan uploads</span>
+          </div>
+          <p className="text-xs text-muted-foreground">Routine PDFs & study plans for your schedule.</p>
+          <span className="text-xs font-medium text-sky-600/90 group-hover:underline">Manage plans →</span>
+        </Link>
+        <Link
+          href="/life/study"
+          className="group flex flex-col gap-2 rounded-xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/15 to-teal-500/5 p-4 transition hover:border-emerald-500/40 hover:shadow-md"
+        >
+          <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300">
+            <GraduationCap className="size-5" />
+            <span className="text-sm font-semibold">Study hub</span>
+          </div>
+          <p className="text-xs text-muted-foreground">Goals, milestones, sessions, and progress.</p>
+          <span className="text-xs font-medium text-emerald-600/90 group-hover:underline">Go to study →</span>
+        </Link>
       </div>
     </section>
   );

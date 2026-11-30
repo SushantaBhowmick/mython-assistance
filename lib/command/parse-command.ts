@@ -36,6 +36,8 @@ const NAV_ALIASES: Record<string, ServiceId | "profile" | "settings"> = {
   bookmark: "bookmarks",
   links: "bookmarks",
   saved: "bookmarks",
+  news: "news",
+  headlines: "news",
   learning: "learning",
   learn: "learning",
   course: "learning",

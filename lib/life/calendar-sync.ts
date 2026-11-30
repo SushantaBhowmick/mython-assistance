@@ -2,6 +2,11 @@ import "server-only";
 
 import { addDays, endOfDay, startOfDay } from "date-fns";
 
+import {
+  DEFAULT_LIFE_TIMEZONE,
+  zonedDayBounds,
+} from "@/lib/datetime/timezone";
+import { detectScheduleConflictsFromBlocks } from "@/lib/life/schedule-conflicts";
 import { listCalendarEvents } from "@/lib/google/calendar-client";
 import { getConnectionAuth } from "@/lib/google/sync-task-event";
 import { prisma } from "@/lib/prisma/client";
@@ -42,41 +47,24 @@ export async function detectScheduleConflicts(
   userId: string,
   workspaceId: string,
   at = new Date(),
+  timeZone?: string,
 ) {
   const capacity = await import("@/lib/life/capacity");
-  const day = await capacity.loadTodayCapacity(userId, workspaceId, "TARGET", at);
-  const blocks = day.scheduleBlocks as Array<{ start: string; end: string; kind: string; label: string }>;
+  const tz =
+    timeZone ??
+    (
+      await prisma.workspace.findUnique({
+        where: { id: workspaceId },
+        select: { timezone: true },
+      })
+    )?.timezone ??
+    DEFAULT_LIFE_TIMEZONE;
 
-  const todayStart = startOfDay(at);
-  const todayEnd = endOfDay(at);
-  const busy = await prisma.calendarBusyBlock.findMany({
-    where: {
-      userId,
-      startsAt: { lt: todayEnd },
-      endsAt: { gt: todayStart },
-    },
-  });
-
-  const conflicts: Array<{ type: string; message: string }> = [];
-
-  for (const block of blocks) {
-    if (block.kind !== "learning" && block.kind !== "personal") continue;
-    const [sh, sm] = block.start.split(":").map(Number);
-    const [eh, em] = block.end.split(":").map(Number);
-    const blockStart = new Date(at);
-    blockStart.setHours(sh ?? 0, sm ?? 0, 0, 0);
-    const blockEnd = new Date(at);
-    blockEnd.setHours(eh ?? 0, em ?? 0, 0, 0);
-
-    for (const b of busy) {
-      if (b.startsAt < blockEnd && b.endsAt > blockStart) {
-        conflicts.push({
-          type: "calendar_overlap",
-          message: `${block.label} overlaps with calendar: ${b.title ?? "Event"}`,
-        });
-      }
-    }
-  }
-
-  return conflicts;
+  const day = await capacity.loadTodayCapacity(userId, workspaceId, "TARGET", at, tz);
+  return detectScheduleConflictsFromBlocks(
+    userId,
+    (day.scheduleBlocks ?? []) as import("@/lib/life/capacity").ScheduleBlock[],
+    at,
+    tz,
+  );
 }

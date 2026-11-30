@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   ListTodo,
   Music2,
+  Newspaper,
   Sparkles,
   StickyNote,
   Wallet,
@@ -20,6 +21,7 @@ export type ServiceId =
   | "tasks"
   | "reminders"
   | "bookmarks"
+  | "news"
   | "learning"
   | "career"
   | "finance"
@@ -93,6 +95,15 @@ export const PERSONAL_SERVICES: PersonalService[] = [
     icon: Bookmark,
     status: "active",
     accent: "from-teal-500/20 to-cyan-500/10",
+  },
+  {
+    id: "news",
+    name: "News",
+    description: "Topic RSS feeds with infinite scroll",
+    href: "/news",
+    icon: Newspaper,
+    status: "active",
+    accent: "from-orange-500/20 to-amber-500/10",
   },
   {
     id: "learning",

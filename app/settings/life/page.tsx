@@ -101,18 +101,13 @@ export default function LifeSettingsPage() {
           checked={prefs.aqiEnabled}
           onChange={(v: boolean) => setPrefs((p) => ({ ...p, aqiEnabled: v }))}
         />
-        <div>
-          <Label>News topics (comma-separated)</Label>
-          <Input
-            value={prefs.newsTopics.join(", ")}
-            onChange={(e) =>
-              setPrefs((p) => ({
-                ...p,
-                newsTopics: e.target.value.split(",").map((s) => s.trim()).filter(Boolean),
-              }))
-            }
-          />
-        </div>
+        <p className="text-sm text-muted-foreground">
+          News topics live in{" "}
+          <a href="/settings/news" className="underline">
+            News settings
+          </a>
+          .
+        </p>
         <Button type="button" onClick={() => void save()} disabled={loading}>
           Save preferences
         </Button>

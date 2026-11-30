@@ -2,7 +2,14 @@ import "server-only";
 
 import { prisma } from "@/lib/prisma/client";
 
-export async function loadLifeProgress(userId: string, workspaceId: string) {
+export async function loadLifeProgress(
+  userId: string,
+  workspaceId: string,
+  routineLogDate?: Date,
+) {
+  const todayLogDate =
+    routineLogDate ?? new Date(new Date().toISOString().slice(0, 10) + "T00:00:00.000Z");
+
   const [milestoneTotal, milestoneDone, activeGoals, routinesDoneToday, routineTotal] =
     await Promise.all([
       prisma.milestone.count({
@@ -26,7 +33,7 @@ export async function loadLifeProgress(userId: string, workspaceId: string) {
         where: {
           userId,
           completed: true,
-          date: new Date(new Date().toISOString().slice(0, 10)),
+          date: todayLogDate,
           routine: { workspaceId, active: true },
         },
       }),

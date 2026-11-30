@@ -62,11 +62,11 @@ export async function PATCH(request: Request, context: RouteContext) {
       prisma.task.update({ where: { id }, data }),
     );
 
-    await syncTaskToGoogleCalendar(task);
+    void syncTaskToGoogleCalendar(task).catch((err) => {
+      console.error("[tasks/id/patch] calendar sync", err);
+    });
 
-    const synced = await prisma.task.findFirst({ where: { id, userId } });
-
-    return jsonOk({ task: serializeTaskDetail(synced ?? task) });
+    return jsonOk({ task: serializeTaskDetail(task) });
   } catch (error) {
     return handleRouteError(error, "[tasks/id/patch]");
   }

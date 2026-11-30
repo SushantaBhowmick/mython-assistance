@@ -1,5 +1,7 @@
 import "server-only";
 
+import { fetchTopicRssItems } from "@/lib/news/rss";
+import { NEWS_TOPIC_FEEDS } from "@/lib/news/topics";
 import { prisma } from "@/lib/prisma/client";
 
 const CACHE_TTL_MS = 30 * 60 * 1000;
@@ -58,40 +60,15 @@ export async function fetchAqi(lat: number, lon: number) {
   return payload;
 }
 
-const TOPIC_FEEDS: Record<string, string> = {
-  technology: "https://hnrss.org/frontpage",
-  markets: "https://feeds.finance.yahoo.com/rss/2.0/headline?s=%5EGSPC&region=US&lang=en-US",
-  cricket: "https://www.espncricinfo.com/rss/content/story/feeds/0.xml",
-  sports: "https://www.theguardian.com/sport/rss",
-};
-
 export async function fetchNews(topic: string, limit = 8) {
-  const feed = TOPIC_FEEDS[topic] ?? TOPIC_FEEDS.technology;
-  const cacheKey = `news:${topic}`;
-  const cached = await getCache(cacheKey);
-  if (cached) return cached;
-
-  const res = await fetch(feed, { headers: { Accept: "application/rss+xml" } });
-  if (!res.ok) throw new Error("News feed unavailable");
-  const xml = await res.text();
-  const items = parseRssItems(xml, limit);
-  const payload = { source: feed, topic, fetchedAt: new Date().toISOString(), items };
-  await setCache(cacheKey, "news", payload);
+  const items = await fetchTopicRssItems(topic);
+  const payload = {
+    source: NEWS_TOPIC_FEEDS[topic] ?? NEWS_TOPIC_FEEDS.technology,
+    topic,
+    fetchedAt: new Date().toISOString(),
+    items: items.slice(0, limit),
+  };
   return payload;
-}
-
-function parseRssItems(xml: string, limit: number) {
-  const items: Array<{ title: string; link: string | null; pubDate: string | null }> = [];
-  const itemRegex = /<item[\s\S]*?<\/item>/gi;
-  const chunks = xml.match(itemRegex) ?? [];
-
-  for (const chunk of chunks.slice(0, limit)) {
-    const title = chunk.match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/i)?.[1]?.trim();
-    const link = chunk.match(/<link>([\s\S]*?)<\/link>/i)?.[1]?.trim() ?? null;
-    const pubDate = chunk.match(/<pubDate>([\s\S]*?)<\/pubDate>/i)?.[1]?.trim() ?? null;
-    if (title) items.push({ title, link, pubDate });
-  }
-  return items;
 }
 
 export async function geocodeCity(city: string) {

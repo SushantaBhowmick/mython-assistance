@@ -49,6 +49,7 @@ export function VoiceCoachButton({
   const keepListeningRef = useRef(false);
   const silenceTimerRef = useRef<number | null>(null);
   const holdingRef = useRef(false);
+  const holdDraftRef = useRef("");
 
   const clearSilenceTimer = useCallback(() => {
     if (silenceTimerRef.current != null) {
@@ -110,6 +111,7 @@ export function VoiceCoachButton({
     }
 
     draftRef.current = "";
+    holdDraftRef.current = "";
     onDraft?.("");
 
     const rec = new SR();
@@ -130,9 +132,13 @@ export function VoiceCoachButton({
         draftRef.current = `${draftRef.current}${draftRef.current ? " " : ""}${finals}`.trim();
         if (mode === "auto_send") scheduleAutoSend();
       }
+      const live = `${draftRef.current}${interim ? (draftRef.current ? " " : "") + interim : ""}`.trim();
       if (mode === "compose_send") {
-        const display = `${draftRef.current}${interim ? (draftRef.current ? " " : "") + interim : ""}`.trim();
-        onDraft?.(display);
+        onDraft?.(live);
+      }
+      if (mode === "hold_to_talk") {
+        holdDraftRef.current = live;
+        onDraft?.(live);
       }
     };
 
@@ -142,7 +148,13 @@ export function VoiceCoachButton({
     };
 
     rec.onend = () => {
-      if (keepListeningRef.current && recRef.current && mode !== "hold_to_talk") {
+      if (mode === "hold_to_talk") {
+        setListening(false);
+        recRef.current = null;
+        return;
+      }
+
+      if (keepListeningRef.current && recRef.current) {
         try {
           rec.start();
         } catch {
@@ -187,24 +199,44 @@ export function VoiceCoachButton({
     startRecognition();
   }, [clearSilenceTimer, listening, mode, onDraft, onTranscript, startRecognition]);
 
-  const onHoldStart = useCallback(() => {
-    if (mode !== "hold_to_talk" || listening) return;
-    holdingRef.current = true;
-    startRecognition();
-  }, [listening, mode, startRecognition]);
+  const onHoldStart = useCallback(
+    (e: React.PointerEvent) => {
+      if (mode !== "hold_to_talk" || listening || disabled) return;
+      e.preventDefault();
+      if (e.currentTarget.setPointerCapture) {
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          /* ignore */
+        }
+      }
+      holdingRef.current = true;
+      startRecognition();
+    },
+    [disabled, listening, mode, startRecognition],
+  );
 
-  const onHoldEnd = useCallback(() => {
-    if (mode !== "hold_to_talk") return;
-    holdingRef.current = false;
-    keepListeningRef.current = false;
-    const text = draftRef.current.trim();
-    recRef.current?.stop();
-    if (text && onTranscript) {
-      onTranscript(text);
-      draftRef.current = "";
-      onDraft?.("");
-    }
-  }, [mode, onDraft, onTranscript]);
+  const onHoldEnd = useCallback(
+    (e: React.PointerEvent) => {
+      if (mode !== "hold_to_talk" || !holdingRef.current) return;
+      holdingRef.current = false;
+      keepListeningRef.current = false;
+      const text = (holdDraftRef.current || draftRef.current).trim();
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        /* ignore */
+      }
+      recRef.current?.stop();
+      if (text && onTranscript) {
+        onTranscript(text);
+        draftRef.current = "";
+        holdDraftRef.current = "";
+        onDraft?.("");
+      }
+    },
+    [mode, onDraft, onTranscript],
+  );
 
   const holdMode = mode === "hold_to_talk";
 
@@ -227,9 +259,10 @@ export function VoiceCoachButton({
         variant={listening ? "default" : "outline"}
         size="icon"
         onClick={holdMode ? undefined : toggleTap}
-        onPointerDown={holdMode ? onHoldStart : undefined}
-        onPointerUp={holdMode ? onHoldEnd : undefined}
-        onPointerLeave={holdMode ? onHoldEnd : undefined}
+        onPointerDown={holdMode ? (e) => onHoldStart(e) : undefined}
+        onPointerUp={holdMode ? (e) => onHoldEnd(e) : undefined}
+        onPointerCancel={holdMode ? (e) => onHoldEnd(e) : undefined}
+        onLostPointerCapture={holdMode ? () => { holdingRef.current = false; keepListeningRef.current = false; recRef.current?.stop(); } : undefined}
         onContextMenu={(e) => holdMode && e.preventDefault()}
         disabled={disabled}
         title={

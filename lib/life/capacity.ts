@@ -1,7 +1,12 @@
 import "server-only";
 
-import { endOfDay, startOfDay } from "date-fns";
-
+import {
+  DEFAULT_LIFE_TIMEZONE,
+  dateOnlyFromYmd,
+  formatYmdInTimeZone,
+  getDayOfWeekInTimeZone,
+  zonedDayBounds,
+} from "@/lib/datetime/timezone";
 import type { ScheduleMode } from "@prisma/client";
 import { blocksForDay, currentAndNextBlock, minutesForBlocks } from "@/lib/life/schedule-today";
 import { loadLifeProgress } from "@/lib/life/progress";
@@ -52,8 +57,18 @@ export async function loadTodayCapacity(
   workspaceId: string,
   mode: ScheduleMode = "TARGET",
   at = new Date(),
+  timeZone?: string,
 ) {
-  const dayOfWeek = at.getDay();
+  let tz = timeZone;
+  if (!tz) {
+    const ws = await prisma.workspace.findUnique({
+      where: { id: workspaceId },
+      select: { timezone: true },
+    });
+    tz = ws?.timezone ?? DEFAULT_LIFE_TIMEZONE;
+  }
+
+  const dayOfWeek = getDayOfWeekInTimeZone(at, tz);
   const profile = await prisma.userScheduleProfile.findFirst({
     where: { workspaceId, mode },
     orderBy: { updatedAt: "desc" },
@@ -61,14 +76,14 @@ export async function loadTodayCapacity(
 
   const blocks = (profile?.blocks as ScheduleBlock[] | null) ?? [];
   const todayBlockList = blocksForDay(blocks, dayOfWeek);
-  const { currentBlock, nextBlock } = currentAndNextBlock(blocks, at);
+  const { currentBlock, nextBlock } = currentAndNextBlock(blocks, at, tz);
   const rawScheduleMinutes = minutesForBlocks(todayBlockList);
   const schedulePlannedMinutes = Math.min(1440, rawScheduleMinutes);
   const { learningMinutes, focusMinutes } = learningAndFocusCapacityMinutes(blocks, dayOfWeek);
-  const progress = await loadLifeProgress(userId, workspaceId);
+  const dateYmd = formatYmdInTimeZone(at, tz);
+  const progress = await loadLifeProgress(userId, workspaceId, dateOnlyFromYmd(dateYmd));
 
-  const todayStart = startOfDay(at);
-  const todayEnd = endOfDay(at);
+  const { start: todayStart, end: todayEnd } = zonedDayBounds(at, tz);
 
   const [taskAgg, timeEntryAgg, sessionAgg, calendarBusy] = await Promise.all([
     prisma.task.aggregate({
@@ -116,7 +131,8 @@ export async function loadTodayCapacity(
   const remainingFocusMinutes = Math.max(0, focusMinutes - trackedMinutes);
 
   return {
-    date: todayStart.toISOString().slice(0, 10),
+    date: dateYmd,
+    timeZone: tz,
     learningCapacityMinutes: learningMinutes,
     focusCapacityMinutes: focusMinutes,
     plannedMinutes: totalPlannedMinutes,

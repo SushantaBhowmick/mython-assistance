@@ -9,7 +9,7 @@ import { TasksListSkeleton } from "@/components/tasks/TasksSkeletons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { createTask, listTasks, updateTask } from "@/lib/tasks/api-client";
-import type { TaskSummary } from "@/modules/tasks/types";
+import type { TaskStatus, TaskSummary } from "@/modules/tasks/types";
 
 type TaskFilter = "all" | "today" | "upcoming" | "done" | "overdue";
 
@@ -79,23 +79,43 @@ export function TasksList() {
   }
 
   async function handleToggleDone(id: string, done: boolean) {
-    setTogglingId(id);
-    try {
-      const { task } = await updateTask(id, {
-        status: done ? "DONE" : "TODO",
-      });
-      setTasks((prev) =>
-        prev.map((t) => (t.id === id ? task : t)).filter((t) => {
+    const previous = tasks;
+    const nextStatus: TaskStatus = done ? "DONE" : "TODO";
+
+    setTasks((prev) =>
+      prev
+        .map((t) =>
+          t.id === id
+            ? {
+                ...t,
+                status: nextStatus,
+                overdue: done ? false : t.overdue,
+                completedAt: done ? new Date().toISOString() : null,
+              }
+            : t,
+        )
+        .filter((t) => {
           if (filter === "done") return t.status === "DONE";
           if (filter === "overdue") return t.overdue && t.status !== "DONE";
           if (filter === "today" || filter === "upcoming") return t.status !== "DONE";
           return t.status !== "CANCELLED";
         }),
-      );
-      if (filter !== "all" && filter !== "done") {
-        await load();
-      }
+    );
+
+    setTogglingId(id);
+    try {
+      const { task } = await updateTask(id, { status: nextStatus });
+      setTasks((prev) => {
+        const merged = prev.map((t) => (t.id === id ? task : t));
+        if (filter === "all" || filter === "done") return merged;
+        return merged.filter((t) => {
+          if (filter === "overdue") return t.overdue && t.status !== "DONE";
+          if (filter === "today" || filter === "upcoming") return t.status !== "DONE";
+          return true;
+        });
+      });
     } catch (err) {
+      setTasks(previous);
       setError(err instanceof Error ? err.message : "Failed to update task");
     } finally {
       setTogglingId(null);
