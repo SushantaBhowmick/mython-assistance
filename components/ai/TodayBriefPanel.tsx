@@ -19,13 +19,14 @@ function TodayBriefPanelInner() {
   const [generating, setGenerating] = useState(false);
   const [configured, setConfigured] = useState(true);
 
-  const loadHistory = useCallback(async () => {
+  const loadPage = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/ai/briefs", { cache: "no-store" });
+      const res = await fetch("/api/ai/page", { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
         setBriefs(data.briefs ?? []);
+        setConfigured(Boolean(data.configured));
       }
     } catch {
       setBriefs([]);
@@ -35,22 +36,8 @@ function TodayBriefPanelInner() {
   }, []);
 
   useEffect(() => {
-    void loadHistory();
-  }, [loadHistory]);
-
-  useEffect(() => {
-    void (async () => {
-      try {
-        const res = await fetch("/api/ai/status", { cache: "no-store" });
-        if (res.ok) {
-          const data = await res.json();
-          setConfigured(Boolean(data.configured));
-        }
-      } catch {
-        // Keep default until generate is attempted
-      }
-    })();
-  }, []);
+    void loadPage();
+  }, [loadPage]);
 
   async function generateBrief() {
     setGenerating(true);
@@ -125,8 +112,7 @@ function TodayBriefPanelInner() {
                 key={brief.id}
                 className="rounded-lg border bg-background/60 px-3 py-2 text-sm text-muted-foreground"
               >
-                {format(new Date(brief.createdAt), "MMM d, h:mm a")} —{" "}
-                {brief.content.split("\n")[0]?.replace(/^#+\s*/, "") ?? "Brief"}
+                {format(new Date(brief.createdAt), "MMM d, h:mm a")} — {brief.content}
               </li>
             ))}
           </ul>

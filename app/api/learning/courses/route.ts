@@ -1,3 +1,4 @@
+import { LIST_LIMITS } from "@/lib/api/list-limits";
 import { getUserId } from "@/lib/auth/user";
 import { handleRouteError } from "@/lib/api/handle-route-error";
 import { jsonError, jsonOk } from "@/lib/api/response";
@@ -26,6 +27,7 @@ export async function GET(request: Request) {
           where,
           include: courseInclude,
           orderBy: { updatedAt: "desc" },
+          take: LIST_LIMITS.courses,
         }),
       [],
       "learning/courses/list",

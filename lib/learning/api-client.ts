@@ -12,6 +12,15 @@ async function parseJson<T>(response: Response): Promise<T> {
   return data as T;
 }
 
+/** Preferred for the learning page — courses (with topics) + recent sessions. */
+export async function getLearningOverview() {
+  return parseJson<{
+    courses: CourseDetail[];
+    sessions: StudySessionSummary[];
+    degraded?: boolean;
+  }>(await fetch("/api/learning/overview", { cache: "no-store" }));
+}
+
 export async function listCourses(params?: {
   q?: string;
   status?: "ACTIVE" | "PAUSED" | "COMPLETED" | "ARCHIVED";

@@ -1,7 +1,7 @@
 "use client";
 
 import { Search } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApplicationCard } from "@/components/career/ApplicationCard";
 import { ApplicationsListSkeleton } from "@/components/career/CareerSkeletons";
@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { createInterview, deleteApplication, listApplications } from "@/lib/career/api-client";
 import type { JobApplicationDetail, JobApplicationSummary } from "@/modules/career/types";
+import { cn } from "@/lib/utils";
 
 const filters: Array<JobApplicationSummary["status"] | "ALL"> = [
   "ALL",
@@ -25,7 +26,9 @@ const filters: Array<JobApplicationSummary["status"] | "ALL"> = [
 
 export function ApplicationsList() {
   const [applications, setApplications] = useState<JobApplicationDetail[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const hasLoadedOnce = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [degraded, setDegraded] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -33,7 +36,8 @@ export function ApplicationsList() {
   const [statusFilter, setStatusFilter] = useState<typeof filters[number]>("ALL");
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (hasLoadedOnce.current) setRefreshing(true);
+    else setInitialLoading(true);
     setError(null);
     try {
       const result = await listApplications({
@@ -46,11 +50,13 @@ export function ApplicationsList() {
       }));
       setApplications(details);
       setDegraded(Boolean(result.degraded));
+      hasLoadedOnce.current = true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load applications");
-      setApplications([]);
+      if (!hasLoadedOnce.current) setApplications([]);
     } finally {
-      setLoading(false);
+      setInitialLoading(false);
+      setRefreshing(false);
     }
   }, [query, statusFilter]);
 
@@ -123,7 +129,7 @@ export function ApplicationsList() {
         ))}
       </div>
 
-      {degraded && !loading && (
+      {degraded && !initialLoading && (
         <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
           Database was temporarily unavailable.
         </div>
@@ -135,7 +141,7 @@ export function ApplicationsList() {
         </div>
       )}
 
-      {loading ? (
+      {initialLoading ? (
         <ApplicationsListSkeleton />
       ) : applications.length === 0 ? (
         <EmptyState
@@ -143,7 +149,7 @@ export function ApplicationsList() {
           description="Track job search progress and upcoming interviews."
         />
       ) : (
-        <div className="space-y-3">
+        <div className={cn("space-y-3", refreshing && "opacity-70 transition-opacity")}>
           {applications.map((application) => (
             <ApplicationCard
               key={application.id}

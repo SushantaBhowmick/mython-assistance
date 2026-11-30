@@ -13,8 +13,7 @@ import {
   createStudySession,
   deleteCourse,
   deleteTopic,
-  listCourses,
-  listStudySessions,
+  getLearningOverview,
   updateTopic,
 } from "@/lib/learning/api-client";
 import type { CourseDetail, StudySessionSummary, TopicSummary } from "@/modules/learning/types";
@@ -31,14 +30,10 @@ export function CoursesList() {
     setLoading(true);
     setError(null);
     try {
-      const [coursesResult, sessionsResult] = await Promise.all([
-        listCourses(),
-        listStudySessions(),
-      ]);
-      const details = await Promise.all(coursesResult.courses.map((course) => fetchCourseDetail(course.id)));
-      setCourses(details);
-      setSessions(sessionsResult.sessions.slice(0, 8));
-      setDegraded(Boolean(coursesResult.degraded || sessionsResult.degraded));
+      const overview = await getLearningOverview();
+      setCourses(overview.courses);
+      setSessions(overview.sessions);
+      setDegraded(Boolean(overview.degraded));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load learning data");
       setCourses([]);
@@ -51,15 +46,6 @@ export function CoursesList() {
   useEffect(() => {
     void load();
   }, [load]);
-
-  async function fetchCourseDetail(id: string): Promise<CourseDetail> {
-    const response = await fetch(`/api/learning/courses/${id}`, { cache: "no-store" });
-    const data = (await response.json()) as { course?: CourseDetail; error?: string };
-    if (!response.ok || !data.course) {
-      throw new Error(data.error || "Failed to load course");
-    }
-    return data.course;
-  }
 
   async function handleDeleteCourse(id: string) {
     if (!window.confirm("Delete this course and its topics?")) return;

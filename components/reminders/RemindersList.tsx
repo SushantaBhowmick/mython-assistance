@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { EmptyState } from "@/components/music/EmptyState";
 import { CreateReminderDialog } from "@/components/reminders/CreateReminderDialog";
@@ -14,6 +14,7 @@ import {
   updateReminder,
 } from "@/lib/reminders/api-client";
 import type { ReminderSummary } from "@/modules/reminders/types";
+import { cn } from "@/lib/utils";
 
 type ReminderFilter = "upcoming" | "pending" | "done" | "all";
 
@@ -26,24 +27,29 @@ const filters: { id: ReminderFilter; label: string }[] = [
 
 export function RemindersList() {
   const [reminders, setReminders] = useState<ReminderSummary[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const hasLoadedOnce = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [degraded, setDegraded] = useState(false);
   const [filter, setFilter] = useState<ReminderFilter>("upcoming");
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (hasLoadedOnce.current) setRefreshing(true);
+    else setInitialLoading(true);
     setError(null);
     try {
       const result = await listReminders({ filter });
       setReminders(result.reminders);
       setDegraded(Boolean(result.degraded));
+      hasLoadedOnce.current = true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load reminders");
-      setReminders([]);
+      if (!hasLoadedOnce.current) setReminders([]);
     } finally {
-      setLoading(false);
+      setInitialLoading(false);
+      setRefreshing(false);
     }
   }, [filter]);
 
@@ -112,7 +118,7 @@ export function RemindersList() {
         ))}
       </div>
 
-      {degraded && !loading && (
+      {degraded && !initialLoading && (
         <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
           Database was temporarily unavailable.
         </div>
@@ -124,17 +130,17 @@ export function RemindersList() {
         </div>
       )}
 
-      {loading && <RemindersListSkeleton />}
+      {initialLoading && <RemindersListSkeleton />}
 
-      {!loading && !error && reminders.length === 0 && (
+      {!initialLoading && !error && reminders.length === 0 && (
         <EmptyState
           title="No reminders"
           description="Create a reminder to get notified about tasks and notes."
         />
       )}
 
-      {!loading && reminders.length > 0 && (
-        <div className="space-y-3">
+      {!initialLoading && reminders.length > 0 && (
+        <div className={cn("space-y-3", refreshing && "opacity-70 transition-opacity")}>
           {reminders.map((reminder) => (
             <ReminderCard
               key={reminder.id}

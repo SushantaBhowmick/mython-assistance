@@ -1,7 +1,7 @@
 "use client";
 
 import { Search } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { BookmarkCard } from "@/components/bookmarks/BookmarkCard";
 import { CreateBookmarkDialog } from "@/components/bookmarks/CreateBookmarkDialog";
@@ -10,27 +10,33 @@ import { EmptyState } from "@/components/music/EmptyState";
 import { Input } from "@/components/ui/input";
 import { deleteBookmark, listBookmarks } from "@/lib/bookmarks/api-client";
 import type { BookmarkSummary } from "@/modules/bookmarks/types";
+import { cn } from "@/lib/utils";
 
 export function BookmarksList() {
   const [bookmarks, setBookmarks] = useState<BookmarkSummary[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const hasLoadedOnce = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [degraded, setDegraded] = useState(false);
   const [q, setQ] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (hasLoadedOnce.current) setRefreshing(true);
+    else setInitialLoading(true);
     setError(null);
     try {
       const result = await listBookmarks({ q: q.trim() || undefined });
       setBookmarks(result.bookmarks);
       setDegraded(Boolean(result.degraded));
+      hasLoadedOnce.current = true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load bookmarks");
-      setBookmarks([]);
+      if (!hasLoadedOnce.current) setBookmarks([]);
     } finally {
-      setLoading(false);
+      setInitialLoading(false);
+      setRefreshing(false);
     }
   }, [q]);
 
@@ -69,7 +75,7 @@ export function BookmarksList() {
         <CreateBookmarkDialog onCreated={(bookmark) => setBookmarks((prev) => [bookmark, ...prev])} />
       </div>
 
-      {degraded && !loading && (
+      {degraded && !initialLoading && (
         <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
           Database was temporarily unavailable.
         </div>
@@ -81,7 +87,7 @@ export function BookmarksList() {
         </div>
       )}
 
-      {loading ? (
+      {initialLoading ? (
         <BookmarksListSkeleton />
       ) : bookmarks.length === 0 ? (
         <EmptyState
@@ -93,7 +99,7 @@ export function BookmarksList() {
           }
         />
       ) : (
-        <div className="space-y-3">
+        <div className={cn("space-y-3", refreshing && "opacity-70 transition-opacity")}>
           {bookmarks.map((bookmark) => (
             <BookmarkCard
               key={bookmark.id}

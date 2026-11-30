@@ -98,3 +98,13 @@ export async function getFinanceSummary(month?: string) {
     await fetch(`/api/finance/summary${query}`, { cache: "no-store" }),
   );
 }
+
+/** Preferred for the finance page — summary + transactions in one request. */
+export async function getFinanceOverview(month: string) {
+  return parseJson<{
+    month: string;
+    summary: FinanceMonthSummary;
+    transactions: TransactionSummary[];
+    degraded?: boolean;
+  }>(await fetch(`/api/finance/overview?month=${encodeURIComponent(month)}`, { cache: "no-store" }));
+}

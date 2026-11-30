@@ -1,14 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AddTransactionDialog } from "@/components/finance/AddTransactionDialog";
 import { FinanceOverviewSkeleton } from "@/components/finance/FinanceSkeletons";
 import { TransactionRow } from "@/components/finance/TransactionRow";
 import { EmptyState } from "@/components/music/EmptyState";
 import { Input } from "@/components/ui/input";
-import { deleteTransaction, getFinanceSummary, listTransactions } from "@/lib/finance/api-client";
+import { deleteTransaction, getFinanceOverview } from "@/lib/finance/api-client";
 import type { FinanceMonthSummary, TransactionSummary } from "@/modules/finance/types";
+import { cn } from "@/lib/utils";
 
 function currentMonth() {
   return new Date().toISOString().slice(0, 7);
@@ -18,28 +19,33 @@ export function FinanceOverview() {
   const [month, setMonth] = useState(currentMonth());
   const [summary, setSummary] = useState<FinanceMonthSummary | null>(null);
   const [transactions, setTransactions] = useState<TransactionSummary[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [degraded, setDegraded] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  const hasLoadedOnce = useRef(false);
+
   const load = useCallback(async () => {
-    setLoading(true);
+    if (hasLoadedOnce.current) setRefreshing(true);
+    else setInitialLoading(true);
     setError(null);
     try {
-      const [summaryResult, transactionsResult] = await Promise.all([
-        getFinanceSummary(month),
-        listTransactions({ month }),
-      ]);
-      setSummary(summaryResult.summary);
-      setTransactions(transactionsResult.transactions);
-      setDegraded(Boolean(transactionsResult.degraded));
+      const result = await getFinanceOverview(month);
+      setSummary(result.summary);
+      setTransactions(result.transactions);
+      setDegraded(Boolean(result.degraded));
+      hasLoadedOnce.current = true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load finance data");
-      setSummary(null);
-      setTransactions([]);
+      if (!hasLoadedOnce.current) {
+        setSummary(null);
+        setTransactions([]);
+      }
     } finally {
-      setLoading(false);
+      setInitialLoading(false);
+      setRefreshing(false);
     }
   }, [month]);
 
@@ -53,7 +59,7 @@ export function FinanceOverview() {
     try {
       await deleteTransaction(id);
       setTransactions((prev) => prev.filter((item) => item.id !== id));
-      await load();
+      void load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to delete transaction");
     } finally {
@@ -73,7 +79,7 @@ export function FinanceOverview() {
         <AddTransactionDialog onCreated={() => void load()} />
       </div>
 
-      {degraded && !loading && (
+      {degraded && !initialLoading && (
         <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
           Database was temporarily unavailable.
         </div>
@@ -85,10 +91,10 @@ export function FinanceOverview() {
         </div>
       )}
 
-      {loading ? (
+      {initialLoading ? (
         <FinanceOverviewSkeleton />
       ) : (
-        <>
+        <div className={cn("space-y-6", refreshing && "opacity-70 transition-opacity")}>
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="rounded-xl border bg-card p-4">
               <p className="text-xs text-muted-foreground">Income</p>
@@ -105,10 +111,7 @@ export function FinanceOverview() {
           </div>
 
           {transactions.length === 0 ? (
-            <EmptyState
-              title="No transactions"
-              description="Add your first income or expense to start tracking finances."
-            />
+            <EmptyState title="No transactions" description="Add income or expenses for this month." />
           ) : (
             <div className="space-y-2">
               {transactions.map((transaction) => (
@@ -121,7 +124,7 @@ export function FinanceOverview() {
               ))}
             </div>
           )}
-        </>
+        </div>
       )}
     </div>
   );

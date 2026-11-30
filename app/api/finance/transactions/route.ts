@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 
+import { LIST_LIMITS } from "@/lib/api/list-limits";
 import { getUserId } from "@/lib/auth/user";
 import { handleRouteError } from "@/lib/api/handle-route-error";
 import { jsonError, jsonOk } from "@/lib/api/response";
@@ -40,6 +41,7 @@ export async function GET(request: Request) {
           where,
           include: transactionInclude,
           orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
+          take: LIST_LIMITS.transactions,
         }),
       [],
       "finance/transactions/list",

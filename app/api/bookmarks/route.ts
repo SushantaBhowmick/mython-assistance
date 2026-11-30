@@ -1,3 +1,4 @@
+import { LIST_LIMITS } from "@/lib/api/list-limits";
 import { getUserId } from "@/lib/auth/user";
 import { handleRouteError } from "@/lib/api/handle-route-error";
 import { jsonError, jsonOk } from "@/lib/api/response";
@@ -24,6 +25,7 @@ export async function GET(request: Request) {
         prisma.bookmark.findMany({
           where,
           orderBy: { updatedAt: "desc" },
+          take: LIST_LIMITS.bookmarks,
         }),
       [],
       "bookmarks/list",

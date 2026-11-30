@@ -2,7 +2,7 @@
 
 import { Search } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { EmptyState } from "@/components/music/EmptyState";
 import { NoteCard } from "@/components/notes/NoteCard";
@@ -11,12 +11,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { listNotes, updateNote } from "@/lib/notes/api-client";
 import type { NoteSummary } from "@/modules/notes/types";
+import { cn } from "@/lib/utils";
 
 export function NotesList() {
   const searchParams = useSearchParams();
   const initialPinned = searchParams.get("pinned") === "1";
   const [notes, setNotes] = useState<NoteSummary[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const hasLoadedOnce = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [degraded, setDegraded] = useState(false);
   const [query, setQuery] = useState("");
@@ -25,7 +28,8 @@ export function NotesList() {
   const [pinningId, setPinningId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (hasLoadedOnce.current) setRefreshing(true);
+    else setInitialLoading(true);
     setError(null);
     try {
       const result = await listNotes({
@@ -34,11 +38,13 @@ export function NotesList() {
       });
       setNotes(result.notes);
       setDegraded(Boolean(result.degraded));
+      hasLoadedOnce.current = true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load notes");
-      setNotes([]);
+      if (!hasLoadedOnce.current) setNotes([]);
     } finally {
-      setLoading(false);
+      setInitialLoading(false);
+      setRefreshing(false);
     }
   }, [submittedQuery, filter]);
 
@@ -109,7 +115,7 @@ export function NotesList() {
         </Button>
       </div>
 
-      {degraded && !loading && (
+      {degraded && !initialLoading && (
         <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-100">
           Database was temporarily unavailable. List may be incomplete.
         </div>
@@ -121,16 +127,16 @@ export function NotesList() {
         </div>
       )}
 
-      {loading && <NotesListSkeleton />}
+      {initialLoading && <NotesListSkeleton />}
 
-      {!loading && !error && notes.length === 0 && (
+      {!initialLoading && !error && notes.length === 0 && (
         <EmptyState
           title="No notes yet"
           description="Create your first note to start building your second brain."
         />
       )}
 
-      {!loading && notes.length > 0 && filter === "all" && pinnedNotes.length > 0 && (
+      {!initialLoading && notes.length > 0 && filter === "all" && pinnedNotes.length > 0 && (
         <section className="space-y-3">
           <h2 className="text-sm font-medium text-muted-foreground">Pinned</h2>
           {pinnedNotes.map((note) => (
@@ -144,8 +150,8 @@ export function NotesList() {
         </section>
       )}
 
-      {!loading && (filter === "pinned" ? notes : otherNotes).length > 0 && (
-        <section className="space-y-3">
+      {!initialLoading && (filter === "pinned" ? notes : otherNotes).length > 0 && (
+        <section className={cn("space-y-3", refreshing && "opacity-70 transition-opacity")}>
           {filter === "all" && pinnedNotes.length > 0 && (
             <h2 className="text-sm font-medium text-muted-foreground">All notes</h2>
           )}
